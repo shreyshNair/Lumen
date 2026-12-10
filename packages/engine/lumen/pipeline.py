@@ -17,7 +17,7 @@ from datetime import datetime
 import pandas as pd
 
 from lumen import config
-from lumen.citations.verifier import citation_stats
+from lumen.citations.verifier import citation_stats, stats_summary
 from lumen.forecast import features as F
 from lumen.forecast.calibrate import Calibrator
 from lumen.forecast.macro import describe, parse_rate_change, rate_tilt
@@ -63,7 +63,6 @@ class Desk:
     rate_shock_bps: float = 0.0  # cumulative accepted live rate change
     use_llm: bool = True
     judges: dict[str, dict] = field(default_factory=dict)  # company -> sanitised judge verdict (reused on macro)
-    debates: dict[str, dict] = field(default_factory=dict)  # company -> citation stats of the last debate
     applied: dict[str, FeedResult] = field(default_factory=dict)  # fingerprint -> result (idempotency)
 
     def __post_init__(self) -> None:
@@ -172,52 +171,44 @@ class Desk:
             return self.research.panel.xs(self.as_of, level="date")
         return F.features_at(self.prices, self.as_of)
 
-    def _macro_tilt(self, company: str) -> float:
+    def macro_tilt(self, company: str) -> float:
+        """Logit shift from accepted live rate moves: A's data-driven per-company sensitivity when available,
+        sector priors otherwise (e.g. synthetic desks in tests / red-team)."""
         if not self.rate_shock_bps:
             return 0.0
-        if self.research is None:  # no estimates available: sector prior
-            return rate_tilt(self.sectors.get(company), self.rate_shock_bps)
-        return self.research.rate.tilt(company, self.rate_shock_bps)
+        if self.research is not None:
+            return self.research.rate.tilt(company, self.rate_shock_bps)
+        return rate_tilt(self.sectors.get(company), self.rate_shock_bps)
 
     def _quant(self, company: str, X: pd.DataFrame) -> tuple[float, dict]:
         row = X.loc[[company]]
         p_q = float(self.calibrator.p_quant(row)[0])
-        m_tilt = 0.0
-        if self.rate_shock_bps and self.research is not None:
-            m_tilt = self.research.rate.tilt(company, self.rate_shock_bps)
         quant = {k: round(float(v), 4) for k, v in row.iloc[0].items()} | {"p_quant": round(p_q, 3)}
-        if m_tilt:
+        if self.rate_shock_bps:
             quant["rate_shock_bps"] = self.rate_shock_bps
-            quant["rate_shock_expected_excess_20d"] = round(self.research.rate.impact(company, self.rate_shock_bps), 4)
+            if self.research is not None:
+                quant["rate_shock_expected_excess_20d"] = round(
+                    self.research.rate.impact(company, self.rate_shock_bps), 4
+                )
         if self.macro_notes:
             quant["new_macro_events"] = self.macro_notes
         return p_q, quant
 
     def _forecast(
-        self,
-        company: str,
-        p_q: float,
-        j: dict,
-        claims: list[Claim],
-        dropped: list[Claim] | None = None,
-        pass_rate: float | None = None,
+        self, company: str, p_q: float, j: dict, claims: list[Claim], dropped: list[Claim], pass_rate: float | None
     ) -> Forecast:
         abstain = bool(j.get("abstain"))
-        # The data-driven rate tilt applies even when the company abstains: base rate + its rate sensitivity.
+        # The macro tilt applies after shrinkage and also to abstaining companies (base rate + rate effect).
+        tilt = self.macro_tilt(company)
         p, lo, hi = self.calibrator.combine(
-            p_q,
-            float(j.get("stance", 0)),
-            float(j.get("evidence_strength", 0)),
-            abstain,
-            macro_tilt=self._macro_tilt(company),
+            p_q, float(j.get("stance", 0)), float(j.get("evidence_strength", 0)), abstain, macro_tilt=tilt
         )
         risks = list(j.get("risks", []))
-        if (
-            self.rate_shock_bps
-            and self.research is not None
-            and self.research.rate.impact(company, self.rate_shock_bps) < 0
-        ):
-            risks = [describe(company, self.sectors.get(company), self.research.rate, self.rate_shock_bps)] + risks[:2]
+        if tilt < 0:
+            risks = [
+                f"Rates moved {self.rate_shock_bps:+.0f} bp; {self.sectors.get(company) or 'this company'} "
+                f"has tended to lag the market after such moves."
+            ] + risks[:2]
         f = Forecast(
             company=company,
             sector=self.sectors.get(company),
@@ -231,7 +222,7 @@ class Desk:
             thesis=j.get("thesis", ""),
             risks=risks,
             claims=claims,
-            dropped_claims=dropped or [],
+            dropped_claims=dropped,
             citation_pass_rate=pass_rate,
             as_of=self.as_of.to_pydatetime(),
         )
@@ -250,19 +241,9 @@ class Desk:
         if self.use_llm:
             try:
                 d = debate(company, self.store, quant)
-                j, claims, dropped = d["judge"], d["claims"], d.get("dropped", [])
+                j, claims, dropped = d["judge"], d["claims"], d["dropped"]
                 n_prop = len(claims) + len(dropped)
                 pass_rate = round(len(claims) / n_prop, 4) if n_prop else None
-                self.debates[company] = {
-                    "n_solid": d.get("n_solid", len(claims)),
-                    "n_dropped": len(dropped),
-                    "n_claims": len(claims),
-                    "citation_pass_rate": d.get("citation_pass_rate", pass_rate),
-                    "dropped": [
-                        {"agent": c.agent, "claim": c.text, "chunk_id": c.chunk_id, "reason": c.fail_reason}
-                        for c in dropped
-                    ],
-                }
             except Exception:  # noqa: BLE001 — a broken debate must never take the desk down
                 log.exception("debate failed for %s; falling back to quant only", company)
                 j = dict(NO_JUDGE, abstain=True, thesis="Analysis unavailable right now; showing the base rate.")
@@ -270,7 +251,7 @@ class Desk:
         return self._forecast(company, p_q, j, claims, dropped, pass_rate)
 
     def recombine(self, companies: list[str], X: pd.DataFrame | None = None) -> None:
-        """Deterministic re-run: fresh quant (incl. rate tilt) + each company's existing judge verdict.
+        """Deterministic re-run: fresh quant + macro tilt + each company's existing judge verdict.
         No LLM calls — this is the < 1 s path used for macro shocks during live judging."""
         X = X if X is not None else self.features_now()
         for c in companies:
@@ -389,7 +370,7 @@ class Desk:
                 if self.research is not None:
                     return describe(c, self.sectors.get(c), self.research.rate, self.rate_shock_bps)
                 sec = self.sectors.get(c) or "this sector"
-                verb = "lag" if self._macro_tilt(c) < 0 else "hold up vs"
+                verb = "lag" if self.macro_tilt(c) < 0 else "hold up vs"
                 return (
                     f"Rates {'up' if self.rate_shock_bps > 0 else 'down'} {abs(self.rate_shock_bps):.0f} bp: "
                     f"{sec} has tended to {verb} the market after {'hikes' if self.rate_shock_bps > 0 else 'cuts'}."
@@ -409,21 +390,10 @@ class Desk:
             msg += " Forecasts did not move."
         return FeedResult(verdict=v, rerun_companies=targets, diffs=diffs, message=msg)
 
-    def citation_stats(self) -> dict:
-        return citation_stats(self.forecasts.values())
-
     # ------------------------------------------------------------------ export
-    def citation_report(self) -> dict:
-        from lumen.citations.verifier import stats_summary
-
-        per = {c: {k: v for k, v in d.items() if k != "dropped"} for c, d in self.debates.items()}
-        dropped = [dict(company=c, **x) for c, d in self.debates.items() for x in d.get("dropped", [])]
-        return {
-            "overall": stats_summary(),
-            "summary": self.citation_stats(),
-            "per_company": per,
-            "dropped_examples": dropped[:50],
-        }
+    def citation_stats(self) -> dict:
+        """Per-forecast audit trail (A) + running verifier totals incl. claims from re-runs (B)."""
+        return citation_stats(self.forecasts.values()) | {"verifier_totals": stats_summary()}
 
     def export(self) -> None:
         config.OUTPUTS.mkdir(exist_ok=True)
@@ -465,15 +435,15 @@ class Desk:
             encoding="utf-8",
         )
         (config.OUTPUTS / "citations.json").write_text(
-            json.dumps(self.citation_report(), indent=2, default=str), encoding="utf-8"
+            json.dumps(self.citation_stats(), indent=2, default=str), encoding="utf-8"
         )
+        if self.research is not None:
+            (config.OUTPUTS / "backtest.json").write_text(
+                json.dumps(self.research.summary(), indent=2, default=str), encoding="utf-8"
+            )
         (config.OUTPUTS / "quarantine.json").write_text(
             json.dumps(
                 {"stats": self.quarantine.stats(), "records": self.quarantine.to_json()}, indent=2, ensure_ascii=False
             ),
             encoding="utf-8",
         )
-        if self.research is not None:
-            (config.OUTPUTS / "backtest.json").write_text(
-                json.dumps(self.research.summary(), indent=2, default=str), encoding="utf-8"
-            )

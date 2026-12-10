@@ -163,6 +163,6 @@ def evals():
         if p.exists():
             out[name.removesuffix(".json")] = json.loads(p.read_text(encoding="utf-8"))
     p = OUTPUTS / "citations.json"
-    if "citations" not in out and p.exists():
-        out["citations"] = json.loads(p.read_text(encoding="utf-8")).get("overall")
+    if out["citations"].get("pass_rate") is None and p.exists():  # LLM-off server: show the precomputed run
+        out["citations"] = json.loads(p.read_text(encoding="utf-8"))
     return out

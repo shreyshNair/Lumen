@@ -148,3 +148,17 @@ def test_snapshot_without_data(client, tmp_path, monkeypatch):
 def test_evals(client):
     r = client.get("/evals").json()
     assert {"llm_usage", "quarantine", "citations"} <= set(r)
+
+
+def test_export_writes_every_output(tmp_path, monkeypatch):
+    import json
+
+    import lumen.config
+
+    monkeypatch.setattr(lumen.config, "OUTPUTS", tmp_path)
+    d = _desk()
+    d.export()
+    names = {p.name for p in tmp_path.iterdir()}
+    assert {"forecasts.csv", "portfolio.csv", "portfolio_summary.json", "citations.json", "quarantine.json"} <= names
+    cit = json.loads((tmp_path / "citations.json").read_text(encoding="utf-8"))
+    assert {"proposed", "verified", "pass_rate", "verifier_totals"} <= set(cit)

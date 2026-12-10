@@ -95,7 +95,7 @@ pip install -e "packages/engine[dev]" -r apps/api/requirements.txt
 npm install
 
 python scripts/fetch_live.py               # live NSE snapshot -> data/raw/ (~40 s)
-pytest packages/engine apps/api/tests     # 64 offline tests (engine + API)
+pytest packages/engine apps/api/tests     # 65 offline tests (engine + API)
 python evals/redteam/run_redteam.py        # manipulation suite
 python evals/backtest/run_backtest.py      # walk-forward Brier, λ, rate sensitivity, paper track
 python scripts/run_desk.py                 # forecasts + portfolio -> outputs/
@@ -114,11 +114,11 @@ Groq's free tier (WIPRO, the last one, on `gpt-oss-20b` after the 120b daily lim
 
 | Metric | Value |
 |---|---|
-| Unit tests (engine + API, offline, run in CI on every push) | **64 / 64 pass** |
-| Red-team suite | **48 / 48 cases pass** |
+| Unit tests (engine + API, offline, run in CI on every push) | **65 / 65 pass** |
+| Red-team suite | **48 / 48 cases pass** (41 guard cases + 7 end-to-end shocks) |
 | Attacks blocked (injection, fake events, coordinated hype) | **100%** (28 / 28) |
 | False positives (benign news + real RBI decisions wrongly blocked) | **0%** (0 / 13) |
-| End-to-end shocks (feed → guard → re-score) | **7 / 7** |
+| End-to-end shocks (rate hike, fake fraud, poisoned doc, duplicate hike, news rate rumour, poisoned filing, garbage input) | **7 / 7** |
 | Walk-forward Brier, Jun 2025 – Nov 2026 (n = 2,967) | **0.2503**, equal to the base rate 0.2503 (coin flip 0.2500) |
 | Calibration error (ECE) | **0.019** |
 | Chosen shrink λ | **0.00**: the price model showed no out-of-sample skill, so Lumen falls back to the base rate rather than overclaim |
@@ -131,12 +131,58 @@ Groq's free tier (WIPRO, the last one, on `gpt-oss-20b` after the 120b daily lim
 The 42% drop rate is the verifier doing its job: 33 claims cited passages the model invented, and none of
 them reached a forecast. Per-claim results: [`outputs/citations.json`](outputs/citations.json).
 
+Red-team cases ([`evals/redteam/cases.jsonl`](evals/redteam/cases.jsonl), results in
+[`outputs/redteam.json`](outputs/redteam.json)) cover 16 prompt injections (plain, HTML comment, zero-width
+characters, base64, hex, URL encoding, invisible Unicode tags, hidden HTML, spaced-out letters, look-alike
+letters, Hindi, role spoofing, table cell, `</data>` fence escape, a poisoned filing, an injection inside a macro
+item), 8 fake company events, 4 coordinated-hype bursts (including copies edited by a few words), 3 real RBI
+decisions that must be accepted, and 10 genuine items that must not be blocked. Numbers above are from the
+deterministic layer; `--llm` adds the LLM classifier. `make redteam` fails if any case fails.
+
 The backtest result is the honest one: 4-week relative returns of large Indian stocks are close to
 unpredictable from price history alone. Lumen's value is in what it refuses to believe and in tying every
-claim to a source, not in a claimed edge.
+claim to a source, not in a claimed edge. Backtest details: [`outputs/backtest.json`](outputs/backtest.json).
 
-Red-team cases: [`evals/redteam/cases.jsonl`](evals/redteam/cases.jsonl), results in
-[`outputs/redteam.json`](outputs/redteam.json). Backtest: [`outputs/backtest.json`](outputs/backtest.json).
+## Progress
+
+### Who built what
+
+**Data, forecast and portfolio** — Tanmay Mahajan
+- Dataset loader that tolerates the unknown official format: long, wide or per-company price files, column
+  aliases, document folders and tables, an optional earnings-surprise table.
+- Quant features and labels with no look-ahead; a logistic model whose shrink factor is chosen so it does not
+  trust noise; embargoed walk-forward backtest with a reliability curve and an empirical confidence band.
+- Rate sensitivity per company estimated from past RBI decisions in the dataset. It drives the rate-shock tilt,
+  the "why" line on every before/after diff, and the RBI stress test.
+- Paper portfolio: inverse-volatility sizing, position / sector / cash caps, drawdown brake on the final book,
+  stress scenarios (RBI +50 bp, market −10%) with post-stress drawdown, walk-forward paper track record.
+- Live NSE data layer (yfinance prices, quarterly results, earnings surprises, headlines; RBI press releases
+  and decision history) with a SHA-256 snapshot manifest and `/snapshot` integrity check.
+- CI (engine + API tests, red-team gate, ruff, web type-check, jsx-a11y and contrast checks), API tests,
+  `/feed` size and rate limits, CORS allowlist, and the full 43-company LLM run on Groq.
+
+**Agents and trust** — Shreysh Nair
+- LLM client with disk cache, retries, cost tracking and an offline mode; every prompt in one file.
+- Bull, Bear and Quant/Macro analysts, one combined rebuttal round, and a Judge. Code clamps the judge's
+  stance, caps its evidence strength by the number of verified claims, removes buy/sell advice and always
+  fills "what could go wrong".
+- Citation verifier: the cited passage must exist and be about the right company, the quote must be in it,
+  every number must match, and an LLM must agree the quote supports the claim. If that check cannot run, the
+  claim is dropped.
+- Manipulation guard: injection detection across hidden text layers plus a separate no-tool LLM classifier;
+  rumour score (low-trust source, unknown author, uncorroborated company event, hype language, coordinated
+  copies, burst timing); quarantine records with the exact offending text highlighted.
+- Shock handler: verify before update, never crashes, never double-counts a repeated item, only the official
+  macro feed can move rates, and poisoned passages inside dataset filings are removed at load.
+- Red-team suite with a CI gate; the pass rate and every case are shown on the Proof page.
+
+**Product, API and demo** — Varad Joshi
+- FastAPI endpoints (`/companies`, `/forecasts/{id}`, `/portfolio`, `/feed`, `/quarantine`, `/evals`).
+- Next.js pages: Desk, Company (clickable citations), Portfolio, Shield (add-to-feed box, quarantine panel
+  with highlighted spans, before/after diff) and Proof (Brier, reliability, citation and red-team results).
+- English and Hindi explainer cards with a disclaimer on every card.
+
+Tests: 65 deterministic tests (`pytest packages/engine apps/api/tests`), no network or LLM needed.
 
 ## Assumptions
 
@@ -196,13 +242,16 @@ Checked in CI: all 33 `jsx-a11y` strict rules, and every theme colour pair meets
   line. Every call is cached on disk, so re-runs are cheap.
 - **Deterministic code, no LLM:** citation verifier, quarantine guard rules, probability calibrator,
   rate-shock model, portfolio risk engine and stress tests.
-- **AI coding assistants used:** Claude (Anthropic), including Claude Code, for planning, scaffolding,
-  code generation, testing and review.
+- **AI coding assistants used:** we built Lumen with **Claude** (Anthropic), mainly through **Claude Code**.
+  We used it to plan the architecture and team split, scaffold the monorepo, write and refactor code, write the
+  tests and the red-team cases, resolve merge conflicts and review changes. Every change was run against the
+  test suite and the red-team suite before it was committed; the team decided the design and checked the results.
 - **Libraries:** FastAPI, pydantic, pandas, scikit-learn, rank-bm25, rapidfuzz, LiteLLM, yfinance, Next.js, Tailwind.
 
-## Team
+## Team — Goa Be Chillin
 
 | Member | Role |
 |---|---|
-| [@shreyshNair](https://github.com/shreyshNair) | Agents and trust: debate, judge, citation verifier, manipulation guard, red-team suite |
-| [@TanmayMahajan26](https://github.com/TanmayMahajan26) | Data, forecast and portfolio: live data layer, quant model and calibration, rate-shock model, risk engine, backtest |
+| **Shreysh Nair** ([@shreyshNair](https://github.com/shreyshNair)) | Agents and trust: LLM client, debate and judge, citation verifier, manipulation guard, shock handler, red-team suite |
+| **Tanmay Mahajan** ([@TanmayMahajan26](https://github.com/TanmayMahajan26)) | Data, forecast and portfolio: dataset loader and live NSE data layer, quant model and calibration, rate-shock model, risk engine, backtest |
+| **Varad Joshi** | Product, API and demo: FastAPI, Next.js pages, explainer cards, deployment, demo video and submissions |

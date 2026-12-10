@@ -9,7 +9,6 @@ import argparse
 import sys
 import time
 
-from lumen.citations.verifier import stats_summary
 from lumen.llm.client import STATS
 from lumen.pipeline import Desk
 
@@ -38,8 +37,6 @@ if __name__ == "__main__":
             f"Citations: {cs['verified']}/{cs['proposed']} claims verified ({cs['pass_rate']:.0%}); "
             f"dropped by reason {cs['by_reason']}"
         )
-    else:
-        print(f"Citations: {stats_summary()}")
     rep = desk.portfolio()
     print(
         f"Portfolio: {len(rep.positions)} positions, cash {rep.cash:.0%}, drawdown {rep.drawdown:.1%}, "

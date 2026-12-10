@@ -178,5 +178,5 @@
     },
     "note": "Out-of-sample paper simulation of the portfolio rules using quant-only forecasts (no LLM), rebalanced every 20 trading days, cash earns 0. Past simulated results do not predict future returns."
   },
-  "generated": "2026-12-10T11:17:00.840088"
+  "generated": "2026-12-10T11:21:04.658141"
 }

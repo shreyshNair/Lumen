@@ -54,7 +54,57 @@ def _record(claims: list[Claim]) -> None:
             if c.verified:
                 STATS["verified"] += 1
             else:
-                STATS["fail_reasons"][(c.fail_reason or "unknown").split(" (")[0].split(":")[0]] += 1
+                STATS["fail_reasons"][fail_category(c.fail_reason)] += 1
+
+
+def fail_category(reason: str | None) -> str:
+    """Bucket a fail_reason for reporting: 'numbers not in quote: ['18']' -> 'numbers not in quote'."""
+    if not reason:
+        return "unknown"
+    return re.split(r"[:(]", reason, maxsplit=1)[0].strip() or "unknown"
+
+
+def citation_stats(forecasts: Iterable) -> dict:
+    """Aggregate verifier results over forecasts (anything with .claims / .dropped_claims / .citation_pass_rate)."""
+    fs = [f for f in forecasts if f.citation_pass_rate is not None]
+    kept = [c for f in fs for c in f.claims]
+    dropped = [c for f in fs for c in f.dropped_claims]
+    proposed = len(kept) + len(dropped)
+    by_reason = Counter(fail_category(c.fail_reason) for c in dropped)
+    agents = sorted({c.agent or "unknown" for c in kept + dropped})
+    by_agent = {}
+    for a in agents:
+        k = sum((c.agent or "unknown") == a for c in kept)
+        d = sum((c.agent or "unknown") == a for c in dropped)
+        by_agent[a] = {"verified": k, "dropped": d, "pass_rate": round(k / (k + d), 4) if k + d else None}
+    return {
+        "companies_with_claims": len(fs),
+        "proposed": proposed,
+        "verified": len(kept),
+        "dropped": len(dropped),
+        "pass_rate": round(len(kept) / proposed, 4) if proposed else None,
+        "unsupported_in_output": 0,  # by construction: only verified claims ever reach a Forecast
+        "by_reason": dict(by_reason.most_common()),
+        "by_agent": by_agent,
+        "examples": [
+            {
+                "company": f.company,
+                "agent": c.agent,
+                "claim": c.text,
+                "quote": c.quote,
+                "chunk_id": c.chunk_id,
+                "reason": c.fail_reason,
+            }
+            for f in fs
+            for c in f.dropped_claims
+        ][:12],
+        "note": (
+            "Analysts must cite a passage and quote it exactly. Code checks the passage exists and is about this "
+            "company, the quote is in it, every number in the claim is in the quote, and an LLM checks the quote "
+            "supports the claim. Failed claims are removed before the judge sees them. Low-trust social posts "
+            "can be quoted as chatter but never count as evidence."
+        ),
+    }
 
 
 # ------------------------------------------------------------------ text helpers
@@ -163,55 +213,6 @@ def check_claim(claim: Claim, store: EvidenceStore, company: str | None = None) 
         c.verified, c.fail_reason = False, f"numbers not in quote: {sorted(missing)}"
         return c
     return c
-
-
-def fail_category(reason: str | None) -> str:
-    """Bucket a fail_reason for reporting: 'numbers not in quote: ['18']' -> 'numbers not in quote'."""
-    if not reason:
-        return "unknown"
-    return re.split(r"[:(]", reason, maxsplit=1)[0].strip() or "unknown"
-
-
-def citation_stats(forecasts: Iterable) -> dict:
-    """Aggregate verifier results over forecasts (anything with .claims / .dropped_claims / .citation_pass_rate)."""
-    fs = [f for f in forecasts if f.citation_pass_rate is not None]
-    kept = [c for f in fs for c in f.claims]
-    dropped = [c for f in fs for c in f.dropped_claims]
-    proposed = len(kept) + len(dropped)
-    by_reason = Counter(fail_category(c.fail_reason) for c in dropped)
-    agents = sorted({c.agent or "unknown" for c in kept + dropped})
-    by_agent = {}
-    for a in agents:
-        k = sum((c.agent or "unknown") == a for c in kept)
-        d = sum((c.agent or "unknown") == a for c in dropped)
-        by_agent[a] = {"verified": k, "dropped": d, "pass_rate": round(k / (k + d), 4) if k + d else None}
-    return {
-        "companies_with_claims": len(fs),
-        "proposed": proposed,
-        "verified": len(kept),
-        "dropped": len(dropped),
-        "pass_rate": round(len(kept) / proposed, 4) if proposed else None,
-        "unsupported_in_output": 0,  # by construction: only verified claims ever reach a Forecast
-        "by_reason": dict(by_reason.most_common()),
-        "by_agent": by_agent,
-        "examples": [
-            {
-                "company": f.company,
-                "agent": c.agent,
-                "claim": c.text,
-                "quote": c.quote,
-                "chunk_id": c.chunk_id,
-                "reason": c.fail_reason,
-            }
-            for f in fs
-            for c in f.dropped_claims
-        ][:12],
-        "note": (
-            "Analysts must cite a passage and quote it exactly. Code checks the passage exists, the quote is in "
-            "it, every number in the claim is in the quote, and an LLM checks the quote supports the claim. "
-            "Failed claims are removed before the judge sees them."
-        ),
-    }
 
 
 def verify_claim(claim: Claim, store: EvidenceStore, use_llm: bool = True, company: str | None = None) -> Claim:
