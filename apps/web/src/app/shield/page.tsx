@@ -1,11 +1,12 @@
 "use client";
 // SHIELD — live "add to feed" box for judges + quarantine with reasons + before/after diff.
 import { useEffect, useState, type ReactNode } from "react";
-import { ApiError, FeedResult, get, pct, post, QuarantineRecord } from "@/lib/api";
+import { ApiError, FeedResult, get, post, QuarantineRecord } from "@/lib/api";
 
 type Q = QuarantineRecord;
 
-const STAGE: Record<string, string> = { live_feed: "live feed", dataset_screen: "dataset", document_screen: "inside a document" };
+const STAGE: Record<string, string> = { live_feed: "Live feed", dataset_screen: "Dataset screening", document_screen: "Document screening" };
+const probability = new Intl.NumberFormat("en-IN", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** Item text with the ignored (injected) spans marked, so judges see exactly what was neutralised. */
 function Marked({ text, spans }: { text: string; spans: [number, number][] }) {
@@ -31,11 +32,15 @@ export default function Shield() {
   const [form, setForm] = useState({ source_type: "news", company: "", author: "", text: "" });
   const [res, setRes] = useState<FeedResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const [q, setQ] = useState<Q[]>([]);
+  const [q, setQ] = useState<Q[] | null>(null);
+  const [quarantineError, setQuarantineError] = useState(false);
   const [err, setErr] = useState("");
   // Optional access key (only needed when the API sets LUMEN_FEED_KEY). Kept for this browser tab only.
   const [key, setKey] = useState("");
-  const load = () => get<Q[]>("/quarantine").then(setQ).catch(() => setQ([]));
+  const load = () => get<Q[]>("/quarantine").then((records) => {
+    setQ(records);
+    setQuarantineError(false);
+  }).catch(() => setQuarantineError(true));
   useEffect(() => { load(); setKey(sessionStorage.getItem("lumen-feed-key") ?? ""); }, []);
 
   const submit = async () => {
@@ -55,67 +60,86 @@ export default function Shield() {
   };
 
   return (
-    <section className="grid gap-10 lg:grid-cols-2">
-      <div>
-        <h1 className="text-4xl" style={{ fontFamily: "var(--font-serif)" }}>Add to the feed</h1>
-        <p className="mt-2 text-sm text-muted">Lumen verifies before it updates. Try a shock.</p>
-        <div className="mt-4 flex gap-2 text-xs" role="group" aria-label="Example shocks">
-          {Object.entries(PRESETS).map(([k, v]) => (
-            <button key={k} onClick={() => setForm({ ...form, author: "", company: "", ...v })} className="rounded border border-line px-2 py-1 hover:border-accent">{k}</button>
-          ))}
-        </div>
-        <div className="mt-4 grid grid-cols-3 gap-2 text-sm">
-          <select aria-label="Source type" value={form.source_type} onChange={(e) => setForm({ ...form, source_type: e.target.value })} className="rounded border border-line bg-panel px-2 py-2">
-            {["news", "social", "macro", "filing", "transcript"].map((s) => <option key={s}>{s}</option>)}
-          </select>
-          <input aria-label="Company NSE symbol (optional)" placeholder="Company (e.g. INFY)" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} className="rounded border border-line bg-panel px-2 py-2" />
-          <input aria-label="Author (optional)" placeholder="Author" value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} className="rounded border border-line bg-panel px-2 py-2" />
-        </div>
-        <input aria-label="Access key (only if the server requires one)" type="password" autoComplete="off"
-          placeholder="Access key (optional)" value={key} onChange={(e) => setKey(e.target.value)}
-          className="mt-2 w-full rounded border border-line bg-panel px-2 py-2 text-sm" />
-        <textarea aria-label="Feed item text" rows={6} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })}
-          className="mt-2 w-full rounded border border-line bg-panel p-3 text-sm" placeholder="Paste a news item, post or document…" />
-        <button disabled={busy || !form.text} aria-busy={busy} onClick={submit} className="mt-2 rounded bg-accent px-4 py-2 text-sm font-medium text-bg disabled:opacity-40">
-          {busy ? "Verifying & re-running…" : "Add & re-run"}
-        </button>
+    <section>
+      <header className="page-heading">
+        <h1>Market Shield</h1>
+        <p>See how Lumen handles a rate decision, an unverified rumour, or a document with hidden instructions.</p>
+      </header>
+      <div className="shield-grid">
+        <div className="shield-panel">
+          <h2 className="section-title">Add to the feed</h2>
+          <p className="mt-4 text-xs text-muted">Demo scenarios</p>
+          <div className="preset-list" role="group" aria-label="Example shocks">
+            {Object.entries(PRESETS).map(([k, v]) => (
+              <button key={k} onClick={() => setForm({ ...form, author: "", company: "", ...v })} className="preset-button" aria-pressed={form.text === v.text && form.source_type === v.source_type}>{k}</button>
+            ))}
+          </div>
+          <div className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
+            <select aria-label="Source type" value={form.source_type} onChange={(e) => setForm({ ...form, source_type: e.target.value })} className="rounded border border-line bg-panel px-2 py-2">
+              {["news", "social", "macro", "filing", "transcript"].map((s) => <option key={s}>{s}</option>)}
+            </select>
+            <input aria-label="Company NSE symbol (optional)" placeholder="Company (e.g. INFY)" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} className="rounded border border-line bg-panel px-2 py-2" />
+            <input aria-label="Author (optional)" placeholder="Author" value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} className="rounded border border-line bg-panel px-2 py-2" />
+          </div>
+          <input aria-label="Access key (only if the server requires one)" type="password" autoComplete="off"
+            placeholder="Access key (optional)" value={key} onChange={(e) => setKey(e.target.value)}
+            className="mt-2 w-full rounded border border-line bg-panel px-2 py-2 text-sm" />
+          <textarea aria-label="Feed item text" rows={6} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })}
+            className="mt-2 w-full rounded border border-line bg-panel p-3 text-sm" placeholder="Paste a news item, post or document…" />
+          <button disabled={busy || !form.text.trim()} aria-busy={busy} onClick={submit} className="primary-link mt-2">
+            {busy ? "Verifying & re-running…" : "Add & re-run"}
+          </button>
 
-        <div aria-live="polite">{err && <p role="alert" className="mt-4 text-sm text-down">{err}</p>}{res && (
-          <div className="mt-6 rounded-lg border border-line bg-panel p-4 text-sm">
-            <p className={res.verdict.allowed ? "text-up" : "text-down"}>{res.message}</p>
-            <ul className="mt-2 list-disc pl-5 text-muted">{res.verdict.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-            {res.diffs.length > 0 && (
-              <table className="mt-4 w-full text-left">
-                <thead className="text-xs text-muted"><tr><th>Company</th><th>Before</th><th>After</th><th>Why</th></tr></thead>
-                <tbody>
-                  {res.diffs.map((d) => (
-                    <tr key={d.company} className="border-t border-line">
-                      <td className="py-1 font-mono">{d.company}</td><td>{pct(d.before)}</td>
-                      <td className={d.after > d.before ? "text-up" : "text-down"}>{pct(d.after)}</td>
-                      <td className="text-xs text-muted">{d.why}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {err && <p role="alert" className="mt-4 text-sm text-down">{err}</p>}
+        </div>
+
+        <div className="shield-panel">
+          <h2 className="section-title">Screening result</h2>
+          <div aria-live="polite">
+            {busy && <p className="mt-3 text-sm text-muted">Checking the feed item…</p>}
+            {!res && !busy && <p className="mt-3 text-sm text-muted">Run a scenario or paste an item to see the verdict here.</p>}
+            {res && (
+              <div className="mt-3 overflow-x-auto rounded-lg border border-line bg-bg p-4 text-sm">
+                <p className={res.verdict.allowed ? "font-semibold text-up" : "font-semibold text-down"}>{res.message}</p>
+                <ul className="mt-2 list-disc pl-5 text-muted">{res.verdict.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+                {res.diffs.length > 0 && (
+                  <table className="shield-diff mt-4 w-full text-left">
+                    <thead className="text-xs text-muted"><tr><th>Company</th><th>Before</th><th>After</th><th>Why</th></tr></thead>
+                    <tbody>
+                      {res.diffs.map((diff) => (
+                        <tr key={diff.company} className="border-t border-line">
+                          <td className="font-mono">{diff.company}</td><td>{probability.format(diff.before)}</td>
+                          <td className={diff.after > diff.before ? "text-up" : diff.after < diff.before ? "text-down" : "text-muted"}>{probability.format(diff.after)}</td>
+                          <td className="text-xs text-muted">{diff.why}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
             )}
           </div>
-        )}</div>
-      </div>
-
-      <div>
-        <h2 className="text-2xl" style={{ fontFamily: "var(--font-serif)" }}>Quarantined <span className="text-muted">({q.length})</span></h2>
-        <ul className="mt-4 space-y-3">
-          {q.map(({ item, verdict, highlights, stage }) => (
-            <li key={item.item_id} className="rounded-lg border border-line p-4 text-sm">
-              <div className="flex justify-between text-xs text-muted">
-                <span>{item.source_type}{item.company && ` · ${item.company}`}{item.author && ` · @${item.author}`} · {STAGE[stage] ?? stage}</span>
-                <span>{verdict.injection ? "INJECTION" : `rumour score ${verdict.rumour_score}`}</span>
-              </div>
-              <p className={`mt-2 whitespace-pre-wrap break-words ${highlights?.length ? "" : "line-clamp-3"}`}><Marked text={item.text} spans={highlights} /></p>
-              <ul className="mt-2 list-disc pl-5 text-xs text-down/90">{verdict.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-            </li>
-          ))}
-        </ul>
+          <h2 className="section-title mt-8">Quarantine {q && <span className="text-muted">({q.length})</span>}</h2>
+          <p className="mt-2 text-sm text-muted">Items excluded from forecasts by the screening rules.</p>
+          {quarantineError && <p className="mt-3 text-sm text-down">Couldn’t load the quarantine log.</p>}
+          {!q && !quarantineError && <p className="mt-3 text-sm text-muted">Loading quarantine log…</p>}
+          {q?.length === 0 && <p className="mt-3 text-sm text-muted">No items have been quarantined.</p>}
+          <ul className="mt-4 space-y-3">
+            {q?.map(({ item, verdict, highlights, stage }) => (
+              <li key={item.item_id} className="rounded-lg border border-line bg-bg p-4 text-sm">
+                <div className="flex flex-wrap justify-between gap-2 text-xs text-muted">
+                  <span>{item.source_type}{item.company && ` · ${item.company}`}{item.author && ` · @${item.author}`} · {STAGE[stage] ?? stage}</span>
+                  <span>{verdict.injection ? "Hidden instructions" : "Unverified"}</span>
+                </div>
+                <p className={`mt-2 whitespace-pre-wrap break-words ${highlights?.length ? "" : "line-clamp-3"}`}><Marked text={item.text} spans={highlights} /></p>
+                <details className="mt-3 text-xs text-muted">
+                  <summary className="cursor-pointer text-accent">Screening reasons</summary>
+                  <ul className="mt-2 list-disc pl-5">{verdict.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </section>
   );

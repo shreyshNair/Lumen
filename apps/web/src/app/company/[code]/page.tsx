@@ -38,10 +38,10 @@ export default function Company({ params }: { params: Promise<{ code: string }> 
   };
 
   return (
-    <section className="grid gap-10 lg:grid-cols-[1fr_22rem]">
+    <section className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div>
         <p className="font-mono text-muted">Company {f.company}</p>
-        <h1 lang={lang === "hi" ? "hi" : "en"} className="mt-2 text-4xl" style={{ fontFamily: "var(--font-serif)" }}>{card.headline}</h1>
+        <h1 lang={lang === "hi" ? "hi" : "en"} className="company-headline mt-2" style={{ fontFamily: "var(--font-serif)" }}>{card.headline}</h1>
         <div className="mt-4"><ProbBar p={f.p_beat_index} band={[f.band_low, f.band_high]} /></div>
         <div className="mt-4 flex gap-2 text-xs">
           <button onClick={() => setLang(lang === "en" ? "hi" : "en")} aria-label={lang === "en" ? "Switch to Hindi" : "Switch to English"}

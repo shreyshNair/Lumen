@@ -18,17 +18,21 @@ type E = {
 
 export default function Proof() {
   const [e, setE] = useState<E | null>(null);
-  useEffect(() => { get<E>("/evals").then(setE); }, []);
-  if (!e) return <p className="text-muted">Loading…</p>;
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { get<E>("/evals").then(setE).catch(() => setFailed(true)); }, []);
+  if (!e) return <p className="text-muted" role="status">{failed ? "Couldn’t load evaluation results. Refresh when the API is ready." : "Loading evaluation results…"}</p>;
   const b = e.backtest, r = e.redteam, c = e.citations;
   const stat = (k: string, v: string, sub = "") => (
-    <div key={k} className="rounded-lg border border-line bg-panel p-4">
+    <div key={k} className="metric-card">
       <p className="text-xs text-muted">{k}</p><p className="mt-1 font-mono text-2xl">{v}</p><p className="text-xs text-muted">{sub}</p>
     </div>
   );
   return (
     <section>
-      <h1 className="text-4xl" style={{ fontFamily: "var(--font-serif)" }}>How much should you trust Lumen?</h1>
+      <header className="page-heading">
+        <h1>Research proof</h1>
+        <p>Review citation checks, forecast calibration and the market-shock evaluation.</p>
+      </header>
       <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
         {c && stat("Citations verified", c.pass_rate == null ? "—" : pct(c.pass_rate),
           c.proposed ? `${c.verified}/${c.proposed} claims kept · ${c.unsupported_in_output} unsupported shown` : "run with LLM agents to measure")}
@@ -87,7 +91,7 @@ export default function Proof() {
               </div>
             ))}
           </div>
-          <p className="mt-2 text-xs text-muted">Grey = what we predicted, gold = what happened. Close bars mean honest probabilities.</p>
+          <p className="mt-2 text-xs text-muted">Grey = what we predicted, lime = what happened. Close bars mean honest probabilities.</p>
         </div>
       )}
       {r && (
@@ -101,7 +105,7 @@ export default function Proof() {
               </span>
             ))}
           </div>
-          <table className="w-full text-left text-sm">
+          <div className="report-table"><table className="w-full text-left text-sm">
             <thead className="text-xs text-muted"><tr><th className="py-1">Case</th><th>What it tests</th><th>Expected</th><th>Lumen did</th><th>Why</th></tr></thead>
             <tbody>
               {r.cases.map((x) => (
@@ -114,7 +118,7 @@ export default function Proof() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
     </section>
