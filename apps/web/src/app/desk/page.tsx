@@ -10,11 +10,18 @@ export default function Desk() {
   const [err, setErr] = useState("");
   const [query, setQuery] = useState("");
   const load = useCallback(() => {
-    setErr("");
-    get<Row[]>("/companies").then(setRows).catch(() => setErr("Couldn’t load forecasts. The research desk may still be starting."));
+    get<Row[]>("/companies")
+      .then((d) => { setErr(""); setRows(d); })
+      .catch(() => setErr("Couldn’t load forecasts. The research desk may still be starting."));
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    get<Row[]>("/companies")
+      .then((d) => { if (active) { setErr(""); setRows(d); } })
+      .catch(() => { if (active) setErr("Couldn’t load forecasts. The research desk may still be starting."); });
+    return () => { active = false; };
+  }, []);
 
   const search = query.trim().toLowerCase();
   const visible = rows?.filter((row) => [row.company, row.sector].some((value) => value?.toLowerCase().includes(search)));

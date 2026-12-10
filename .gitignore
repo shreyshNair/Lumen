@@ -24,3 +24,5 @@ data/processed/*
 data/fixtures/
 
 .DS_Store
+.vercel
+.env.local

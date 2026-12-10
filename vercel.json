@@ -1,0 +1,18 @@
+{
+  "services": {
+    "lumen-api": {
+      "root": ".",
+      "framework": "fastapi",
+      "entrypoint": "vercel_api:app"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": {
+        "type": "service",
+        "service": "lumen-api"
+      }
+    }
+  ]
+}

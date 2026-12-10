@@ -1,12 +1,23 @@
 # Lumen — signal in the noise
 
 **An autonomous AI research desk for Indian equities that is calibrated, cited and hard to fool.**
-Built for *promptwaves* (jsmyn.labs, 9–10 Dec 2026). Project page: https://tanmaymahajan26.github.io/Lumen/ · Deploy your own: [docs/DEPLOY.md](docs/DEPLOY.md)
+Built for *promptwaves* (jsmyn.labs, 9–10 Dec 2026). **Live App:** https://lumen-web-eta-pied.vercel.app · **API Health:** https://lumen-api-lilac.vercel.app/health · Project page: https://tanmaymahajan26.github.io/Lumen/ · Deploy your own: [docs/DEPLOY.md](docs/DEPLOY.md)
 
-[![CI](https://github.com/TanmayMahajan26/Lumen/actions/workflows/ci.yml/badge.svg)](https://github.com/TanmayMahajan26/Lumen/actions/workflows/ci.yml)
+[![CI](https://github.com/Xombi17/Lumen/actions/workflows/ci.yml/badge.svg)](https://github.com/Xombi17/Lumen/actions/workflows/ci.yml)
 
 > ⚠️ **Educational research tool, not investment advice.** All trades are **paper trades** on a dated
 > snapshot of public NSE market data. Probabilities are uncertain estimates; no returns are promised.
+
+## Live deployment & screenshots
+
+- **Web App (Vercel):** https://lumen-web-eta-pied.vercel.app
+- **API & Health Check (Vercel Serverless FastAPI):** https://lumen-api-lilac.vercel.app/health · https://lumen-api-lilac.vercel.app/ready
+
+| Landing & Research Desk | Company & Hindi Explainer |
+|---|---|
+| ![Home](docs/screenshots/00-home.png) | ![Desk](docs/screenshots/01-desk.png) |
+| ![Company](docs/screenshots/02-company.png) | ![Portfolio](docs/screenshots/03-portfolio.png) |
+| ![Shield](docs/screenshots/04-shield.png) | ![Proof](docs/screenshots/05-proof.png) |
 
 ## Chosen vertical and problem statement
 
@@ -257,4 +268,4 @@ Checked in CI: all 33 `jsx-a11y` strict rules, and every theme colour pair meets
 |---|---|
 | **Shreysh Nair** ([@shreyshNair](https://github.com/shreyshNair)) | Agents and trust: LLM client, debate and judge, citation verifier, manipulation guard, shock handler, red-team suite |
 | **Tanmay Mahajan** ([@TanmayMahajan26](https://github.com/TanmayMahajan26)) | Data, forecast and portfolio: dataset loader and live NSE data layer, quant model and calibration, rate-shock model, risk engine, backtest |
-| **Varad Joshi** | Product, API and demo: FastAPI, Next.js pages, explainer cards, deployment, demo video and submissions |
+| **Varad Joshi** ([@Xombi17](https://github.com/Xombi17)) | Product, API and demo: FastAPI, Next.js pages, explainer cards, deployment, demo video and submissions |

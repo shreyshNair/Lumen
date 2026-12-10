@@ -171,6 +171,8 @@ def health():
 
 @app.get("/ready")
 def ready():
+    if _desk is None and not PRELOAD and not _status["loading"] and _status["error"] is None:
+        desk()
     if _desk is None:
         raise HTTPException(503, _status["error"] or "loading")
     return {"ready": True, "as_of": str(_desk.as_of.date()), "companies": len(_desk.forecasts), **_status}
