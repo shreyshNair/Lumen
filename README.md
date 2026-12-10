@@ -3,7 +3,7 @@
 **An autonomous AI research desk for Indian equities that is calibrated, cited and hard to fool.**
 Built for *promptwaves* (jsmyn.labs, 9–10 Dec 2026). **Live App:** https://lumen-web-eta-pied.vercel.app · **API Health:** https://lumen-api-lilac.vercel.app/health · Project page: https://tanmaymahajan26.github.io/Lumen/ · Deploy your own: [docs/DEPLOY.md](docs/DEPLOY.md)
 
-[![CI](https://github.com/Xombi17/Lumen/actions/workflows/ci.yml/badge.svg)](https://github.com/Xombi17/Lumen/actions/workflows/ci.yml)
+[![CI](https://github.com/shreyshNair/Lumen/actions/workflows/ci.yml/badge.svg)](https://github.com/shreyshNair/Lumen/actions/workflows/ci.yml)
 
 > ⚠️ **Educational research tool, not investment advice.** All trades are **paper trades** on a dated
 > snapshot of public NSE market data. Probabilities are uncertain estimates; no returns are promised.
@@ -13,11 +13,11 @@ Built for *promptwaves* (jsmyn.labs, 9–10 Dec 2026). **Live App:** https://lum
 - **Web App (Vercel):** https://lumen-web-eta-pied.vercel.app
 - **API & Health Check (Vercel Serverless FastAPI):** https://lumen-api-lilac.vercel.app/health · https://lumen-api-lilac.vercel.app/ready
 
-| Landing & Research Desk | Company & Hindi Explainer |
+| View | Preview |
 |---|---|
-| ![Home](docs/screenshots/00-home.png) | ![Desk](docs/screenshots/01-desk.png) |
-| ![Company](docs/screenshots/02-company.png) | ![Portfolio](docs/screenshots/03-portfolio.png) |
-| ![Shield](docs/screenshots/04-shield.png) | ![Proof](docs/screenshots/05-proof.png) |
+| **Home** (`/`) & **Research Desk** (`/desk`) | ![Home](docs/screenshots/00-home.png) ![Desk](docs/screenshots/01-desk.png) |
+| **Company** (`/company/INFY`) & **Paper Portfolio** (`/portfolio`) | ![Company](docs/screenshots/02-company.png) ![Portfolio](docs/screenshots/03-portfolio.png) |
+| **Market Shield** (`/shield`) & **Research Proof** (`/proof`) | ![Shield](docs/screenshots/04-shield.png) ![Proof](docs/screenshots/05-proof.png) |
 
 ## Chosen vertical and problem statement
 
