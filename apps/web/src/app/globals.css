@@ -25,6 +25,9 @@
 }
 
 body {
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   background: var(--bg);
   color: var(--ink);
 }
