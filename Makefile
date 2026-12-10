@@ -4,8 +4,8 @@ setup:        ## install engine + api + web
 	npm install
 test:         ## deterministic tests (no LLM)
 	pytest packages/engine
-redteam:      ## manipulation suite -> outputs/redteam.json
-	python evals/redteam/run_redteam.py
+redteam:      ## manipulation suite -> outputs/redteam.json (fails if any case fails)
+	python evals/redteam/run_redteam.py --min-pass 1
 backtest:     ## walk-forward Brier -> outputs/backtest.json
 	python evals/backtest/run_backtest.py
 desk:         ## full precompute -> outputs/forecasts.csv, portfolio.csv

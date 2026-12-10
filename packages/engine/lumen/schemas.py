@@ -112,6 +112,10 @@ class Forecast(BaseModel):
     thesis: str = ""
     risks: list[str] = Field(default_factory=list)
     claims: list[Claim] = Field(default_factory=list)
+    # Verifier audit trail (added, backwards compatible): claims the analysts proposed that failed
+    # verification, and verified / proposed for this company. None when no LLM run produced claims.
+    dropped_claims: list[Claim] = Field(default_factory=list)
+    citation_pass_rate: Optional[float] = None
     as_of: Optional[datetime] = None
 
 
@@ -129,6 +133,10 @@ class PortfolioReport(BaseModel):
     gross: float
     stress: dict[str, float] = Field(default_factory=dict)  # scenario -> portfolio return
     notes: list[str] = Field(default_factory=list)
+    # Added (backwards compatible): current paper drawdown and the walk-forward paper track record.
+    drawdown: float = 0.0
+    stress_detail: dict[str, dict[str, float]] = Field(default_factory=dict)  # scenario -> company -> P&L contribution
+    track: dict = Field(default_factory=dict)
 
 
 class ForecastDiff(BaseModel):

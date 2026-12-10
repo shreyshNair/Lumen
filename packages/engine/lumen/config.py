@@ -25,6 +25,9 @@ P_CEIL = float(os.getenv("LUMEN_P_CEIL", 0.70))
 SHRINK_LAMBDA = float(os.getenv("LUMEN_SHRINK_LAMBDA", 0.6))
 JUDGE_TILT = float(os.getenv("LUMEN_JUDGE_TILT", 0.35))  # max logit shift from debate
 MIN_VERIFIED_CLAIMS = 2
+# λ selection: how strongly overlapping 20-day labels inflate the standard error (1 = full, 0 = ignore).
+# Higher = humbler. 1.0 cost ≤0.0012 Brier on pure noise in synthetic tests while keeping most real skill.
+LAMBDA_SE_SCALE = float(os.getenv("LUMEN_LAMBDA_SE_SCALE", 1.0))
 
 # Portfolio limits
 MAX_POSITION = 0.10
@@ -33,6 +36,12 @@ MIN_CASH = 0.10
 ENTRY_P = 0.55
 DD_HALVE = 0.08
 DD_FLAT = 0.15
+
+# Agents (B)
+REBUTTAL = os.getenv("LUMEN_REBUTTAL", "1") == "1"  # one combined rebuttal call per company
+# On an accepted macro shock, re-run the full LLM debate for every company (slow, costly) instead of the
+# deterministic fast path (rate tilt + each company's existing judge stance). Off for live judging.
+MACRO_LLM_RERUN = os.getenv("LUMEN_MACRO_LLM_RERUN", "0") == "1"
 
 # Guard
 RUMOUR_BLOCK = 0.5

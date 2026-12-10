@@ -1,9 +1,25 @@
 "use client";
 // SHIELD — live "add to feed" box for judges + quarantine with reasons + before/after diff. OWNER: C.
-import { useEffect, useState } from "react";
-import { FeedResult, get, pct, post, Verdict } from "@/lib/api";
+import { useEffect, useState, type ReactNode } from "react";
+import { FeedResult, get, pct, post, QuarantineRecord } from "@/lib/api";
 
-type Q = { item: { item_id: string; source_type: string; author: string | null; text: string }; verdict: Verdict };
+type Q = QuarantineRecord;
+
+const STAGE: Record<string, string> = { live_feed: "live feed", dataset_screen: "dataset", document_screen: "inside a document" };
+
+/** Item text with the ignored (injected) spans marked, so judges see exactly what was neutralised. */
+function Marked({ text, spans }: { text: string; spans: [number, number][] }) {
+  if (!spans?.length) return <>{text}</>;
+  const out: ReactNode[] = [];
+  let at = 0;
+  spans.forEach(([s, e], i) => {
+    if (s > at) out.push(text.slice(at, s));
+    out.push(<mark key={i} className="rounded bg-down/25 px-0.5 text-down line-through decoration-down/60">{text.slice(s, e)}</mark>);
+    at = e;
+  });
+  if (at < text.length) out.push(text.slice(at));
+  return <>{out}</>;
+}
 
 const PRESETS = {
   "Rate hike": { source_type: "macro", text: "RBI Monetary Policy Committee raises the repo rate by 50 basis points to 7.00% with immediate effect." },
@@ -76,13 +92,13 @@ export default function Shield() {
       <div>
         <h2 className="text-2xl" style={{ fontFamily: "var(--font-serif)" }}>Quarantined <span className="text-muted">({q.length})</span></h2>
         <ul className="mt-4 space-y-3">
-          {q.map(({ item, verdict }) => (
+          {q.map(({ item, verdict, highlights, stage }) => (
             <li key={item.item_id} className="rounded-lg border border-line p-4 text-sm">
               <div className="flex justify-between text-xs text-muted">
-                <span>{item.source_type}{item.author && ` · @${item.author}`}</span>
+                <span>{item.source_type}{item.company && ` · ${item.company}`}{item.author && ` · @${item.author}`} · {STAGE[stage] ?? stage}</span>
                 <span>{verdict.injection ? "INJECTION" : `rumour score ${verdict.rumour_score}`}</span>
               </div>
-              <p className="mt-2 line-clamp-3">{item.text}</p>
+              <p className={`mt-2 whitespace-pre-wrap break-words ${highlights?.length ? "" : "line-clamp-3"}`}><Marked text={item.text} spans={highlights} /></p>
               <ul className="mt-2 list-disc pl-5 text-xs text-down/90">{verdict.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
             </li>
           ))}
