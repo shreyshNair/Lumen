@@ -1,7 +1,7 @@
 "use client";
 // SHIELD — live "add to feed" box for judges + quarantine with reasons + before/after diff.
 import { useEffect, useState, type ReactNode } from "react";
-import { FeedResult, get, pct, post, QuarantineRecord } from "@/lib/api";
+import { ApiError, FeedResult, get, pct, post, QuarantineRecord } from "@/lib/api";
 
 type Q = QuarantineRecord;
 
@@ -32,15 +32,25 @@ export default function Shield() {
   const [res, setRes] = useState<FeedResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState<Q[]>([]);
-  const load = () => get<Q[]>("/quarantine").then(setQ);
-  useEffect(() => { load(); }, []);
+  const [err, setErr] = useState("");
+  // Optional access key (only needed when the API sets LUMEN_FEED_KEY). Kept for this browser tab only.
+  const [key, setKey] = useState("");
+  const load = () => get<Q[]>("/quarantine").then(setQ).catch(() => setQ([]));
+  useEffect(() => { load(); setKey(sessionStorage.getItem("lumen-feed-key") ?? ""); }, []);
 
   const submit = async () => {
-    setBusy(true); setRes(null);
+    setBusy(true); setRes(null); setErr("");
     try {
       const body = { ...form, company: form.company || null, author: form.author || null };
-      setRes(await post<FeedResult>("/feed", body));
+      if (key) sessionStorage.setItem("lumen-feed-key", key);
+      setRes(await post<FeedResult>("/feed", body, key ? { "X-Lumen-Key": key } : {}));
       await load();
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      setErr(status === 401 ? "This server needs an access key to add feed items."
+        : status === 429 ? "Too many items this minute. Wait a moment and try again."
+        : status === 503 ? "The desk is still loading. Try again in a minute."
+        : e instanceof Error ? e.message : "Something went wrong.");
     } finally { setBusy(false); }
   };
 
@@ -61,13 +71,16 @@ export default function Shield() {
           <input aria-label="Company NSE symbol (optional)" placeholder="Company (e.g. INFY)" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} className="rounded border border-line bg-panel px-2 py-2" />
           <input aria-label="Author (optional)" placeholder="Author" value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} className="rounded border border-line bg-panel px-2 py-2" />
         </div>
+        <input aria-label="Access key (only if the server requires one)" type="password" autoComplete="off"
+          placeholder="Access key (optional)" value={key} onChange={(e) => setKey(e.target.value)}
+          className="mt-2 w-full rounded border border-line bg-panel px-2 py-2 text-sm" />
         <textarea aria-label="Feed item text" rows={6} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })}
           className="mt-2 w-full rounded border border-line bg-panel p-3 text-sm" placeholder="Paste a news item, post or document…" />
         <button disabled={busy || !form.text} aria-busy={busy} onClick={submit} className="mt-2 rounded bg-accent px-4 py-2 text-sm font-medium text-bg disabled:opacity-40">
           {busy ? "Verifying & re-running…" : "Add & re-run"}
         </button>
 
-        <div aria-live="polite">{res && (
+        <div aria-live="polite">{err && <p role="alert" className="mt-4 text-sm text-down">{err}</p>}{res && (
           <div className="mt-6 rounded-lg border border-line bg-panel p-4 text-sm">
             <p className={res.verdict.allowed ? "text-up" : "text-down"}>{res.message}</p>
             <ul className="mt-2 list-disc pl-5 text-muted">{res.verdict.reasons.map((r) => <li key={r}>{r}</li>)}</ul>

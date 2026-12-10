@@ -1,0 +1,14 @@
+# Never send secrets or local state into the image build context.
+.env
+.env.*
+!.env.example
+.git
+**/node_modules
+apps/web
+data/raw/*
+data/processed/*
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+graphify-out

@@ -1,0 +1,31 @@
+# Render Blueprint for the Lumen API: https://render.com/docs/blueprint-spec
+# New > Blueprint > pick this repo. Secrets marked `sync: false` are asked for once in the dashboard.
+services:
+  - type: web
+    name: lumen-api
+    runtime: docker
+    dockerfilePath: apps/api/Dockerfile
+    dockerContext: .
+    plan: starter            # a persistent disk needs a paid instance
+    region: singapore        # closest Render region to Indian users
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: lumen-data
+      mountPath: /data       # snapshot, LLM cache, saved feed items, rate limits
+      sizeGB: 1
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: LUMEN_MODEL_CHEAP
+        value: groq/openai/gpt-oss-120b
+      - key: LUMEN_MODEL_JUDGE
+        value: groq/openai/gpt-oss-120b
+      - key: LUMEN_CORS              # comma-separated browser origins: your Vercel URL(s)
+        sync: false
+      - key: LUMEN_ADMIN_KEY         # protects POST /admin/refresh
+        generateValue: true
+      - key: LUMEN_FEED_KEY          # optional: leave empty for an open demo, set it to require a key
+        sync: false
+      - key: LUMEN_FEED_RATE
+        value: "10"

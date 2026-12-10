@@ -1,7 +1,7 @@
 # Lumen — signal in the noise
 
 **An autonomous AI research desk for Indian equities that is calibrated, cited and hard to fool.**
-Built for *promptwaves* (jsmyn.labs, 9–10 Dec 2026). Live site: https://tanmaymahajan26.github.io/Lumen/
+Built for *promptwaves* (jsmyn.labs, 9–10 Dec 2026). Project page: https://tanmaymahajan26.github.io/Lumen/ · Deploy your own: [docs/DEPLOY.md](docs/DEPLOY.md)
 
 [![CI](https://github.com/TanmayMahajan26/Lumen/actions/workflows/ci.yml/badge.svg)](https://github.com/TanmayMahajan26/Lumen/actions/workflows/ci.yml)
 
@@ -95,7 +95,7 @@ pip install -e "packages/engine[dev]" -r apps/api/requirements.txt
 npm install
 
 python scripts/fetch_live.py               # live NSE snapshot -> data/raw/ (~40 s)
-pytest packages/engine apps/api/tests     # 65 offline tests (engine + API)
+pytest packages/engine apps/api/tests     # 71 offline tests (engine + API)
 python evals/redteam/run_redteam.py        # manipulation suite
 python evals/backtest/run_backtest.py      # walk-forward Brier, λ, rate sensitivity, paper track
 python scripts/run_desk.py                 # forecasts + portfolio -> outputs/
@@ -114,7 +114,7 @@ Groq's free tier (WIPRO, the last one, on `gpt-oss-20b` after the 120b daily lim
 
 | Metric | Value |
 |---|---|
-| Unit tests (engine + API, offline, run in CI on every push) | **65 / 65 pass** |
+| Unit tests (engine + API, offline, run in CI on every push) | **71 / 71 pass** |
 | Red-team suite | **48 / 48 cases pass** (41 guard cases + 7 end-to-end shocks) |
 | Attacks blocked (injection, fake events, coordinated hype) | **100%** (28 / 28) |
 | False positives (benign news + real RBI decisions wrongly blocked) | **0%** (0 / 13) |
@@ -182,7 +182,7 @@ claim to a source, not in a claimed edge. Backtest details: [`outputs/backtest.j
   with highlighted spans, before/after diff) and Proof (Brier, reliability, citation and red-team results).
 - English and Hindi explainer cards with a disclaimer on every card.
 
-Tests: 65 deterministic tests (`pytest packages/engine apps/api/tests`), no network or LLM needed.
+Tests: 71 deterministic tests (`pytest packages/engine apps/api/tests`), no network or LLM needed.
 
 ## Assumptions
 
@@ -222,10 +222,13 @@ and no network access:
   (HTML comments, zero-width characters, base64, role spoofing) is detected and quarantined, and code (not the
   model) decides which claims survive.
 - **`POST /feed` is hardened**: typed and size-capped input (5,000 characters), a company-symbol allowlist
-  pattern, and a per-client rate limit (10 items a minute) so nobody can run up LLM cost.
+  pattern, a per-client rate limit (10 items a minute, stored in SQLite so it survives restarts) so nobody can
+  run up LLM cost, and an optional access key (`LUMEN_FEED_KEY`). The data refresh endpoint needs an admin key.
+- **Durable state**: every accepted or quarantined feed item is saved and replayed on start, so a restart or
+  redeploy reproduces the same forecasts and quarantine. The container runs as a non-root user.
 - **CORS** allows only the site itself and local development by default; responses carry `nosniff`,
   `X-Frame-Options: DENY` and `no-referrer` headers.
-- **Secrets** live only in `.env`, which git ignores. The engine makes no trades and has no brokerage access.
+- **Secrets** live only in `.env` (git-ignored) or the host's secret settings; `.dockerignore` keeps them out of images. The engine makes no trades and has no brokerage access.
 
 ## Accessibility
 

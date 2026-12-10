@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import apps.api.main as api
+from apps.api.state import State
 from lumen.forecast import features as F
 from lumen.forecast.calibrate import Calibrator
 from lumen.ingest.chunker import chunk_document
@@ -48,9 +49,9 @@ def _desk() -> Desk:
 
 
 @pytest.fixture()
-def client(monkeypatch):
+def client(monkeypatch, tmp_path):
     monkeypatch.setattr(api, "_desk", _desk())
-    api._hits.clear()
+    monkeypatch.setattr(api, "_state", State(tmp_path / "state.sqlite"))
     return TestClient(api.app)
 
 
@@ -162,3 +163,56 @@ def test_export_writes_every_output(tmp_path, monkeypatch):
     assert {"forecasts.csv", "portfolio.csv", "portfolio_summary.json", "citations.json", "quarantine.json"} <= names
     cit = json.loads((tmp_path / "citations.json").read_text(encoding="utf-8"))
     assert {"proposed", "verified", "pass_rate", "verifier_totals"} <= set(cit)
+
+
+def test_feed_items_are_saved_and_replay_rebuilds_quarantine(client):
+    client.post("/feed", json={"source_type": "social", "author": "x", "text": "BREAKING: ED raid at INFY, fraud!!"})
+    client.post("/feed", json={"source_type": "macro", "text": "RBI raises the repo rate by 25 basis points to 5.50%."})
+    saved = api.state().feed_items()
+    assert [i.source_type.value for i in saved] == ["social", "macro"]
+    fresh = _desk()  # what a restart builds, before replay
+    for item in saved:
+        fresh.apply_feed_item(item)
+    assert len(fresh.quarantine) == len(api._desk.quarantine)
+    assert {c: f.p_beat_index for c, f in fresh.forecasts.items()} == {
+        c: f.p_beat_index for c, f in api._desk.forecasts.items()
+    }
+
+
+def test_rate_limit_survives_restart(tmp_path):
+    s1 = State(tmp_path / "s.sqlite")
+    assert all(s1.hit("1.2.3.4", 2) for _ in range(2))
+    assert not State(tmp_path / "s.sqlite").hit("1.2.3.4", 2)  # a new process sees the same window
+    assert State(tmp_path / "s.sqlite").hit("5.6.7.8", 2)
+
+
+def test_not_ready_while_loading(monkeypatch):
+    monkeypatch.setattr(api, "_desk", None)
+    monkeypatch.setitem(api._status, "loading", True)
+    c = TestClient(api.app)
+    assert c.get("/health").json()["ready"] is False
+    assert c.get("/ready").status_code == 503
+    assert c.get("/companies").status_code == 503
+
+
+def test_feed_key_required_when_configured(client, monkeypatch):
+    monkeypatch.setattr(api, "FEED_KEY", "s3cret")
+    assert client.post("/feed", json={"text": "Routine update."}).status_code == 401
+    ok = client.post("/feed", json={"text": "Routine update."}, headers={"X-Lumen-Key": "s3cret"})
+    assert ok.status_code == 200
+
+
+def test_admin_refresh(client, monkeypatch):
+    started = []
+    monkeypatch.setattr(api, "_load_in_background", lambda fetch=False: started.append(fetch))
+    monkeypatch.setattr(api, "ADMIN_KEY", "")
+    assert client.post("/admin/refresh").status_code == 404  # disabled without a key
+    monkeypatch.setattr(api, "ADMIN_KEY", "adm")
+    assert client.post("/admin/refresh", headers={"X-Admin-Key": "nope"}).status_code == 401
+    r = client.post("/admin/refresh", headers={"X-Admin-Key": "adm"})
+    assert r.status_code == 202 and r.json()["started"] and started == [True]
+
+
+def test_request_id_header(client):
+    assert len(client.get("/companies").headers["x-request-id"]) >= 8
+    assert client.get("/companies", headers={"X-Request-ID": "abc123"}).headers["x-request-id"] == "abc123"
