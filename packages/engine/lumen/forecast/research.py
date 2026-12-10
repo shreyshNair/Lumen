@@ -3,10 +3,10 @@
 Shared by the live desk (pipeline.Desk.load), the backtest script and the tests so the
 numbers on the Proof and Portfolio pages are exactly the ones the desk uses.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
 
 import pandas as pd
 
@@ -32,7 +32,9 @@ class QuantResearch:
         return self.backtest | {
             "production": self.calibrator.fit_info,
             "rate_sensitivity": {
-                "source": self.rate.source, "n_events": self.rate.n_events, "events": self.rate.events,
+                "source": self.rate.source,
+                "n_events": self.rate.n_events,
+                "events": self.rate.events,
                 "market_per25bp": self.rate.market_per25,
                 "per25bp": dict(sorted(self.rate.per25.items(), key=lambda kv: kv[1])),
             },
@@ -45,14 +47,19 @@ def risk_stats(prices: pd.DataFrame, window: int = 60) -> tuple[dict[str, float]
     close = F.wide_close(prices)
     rets = close.pct_change().iloc[-window:]
     idx = F.build_index(prices).iloc[-window:]
-    vols = (rets.std() * (252 ** 0.5)).fillna(0.3).to_dict()
+    vols = (rets.std() * (252**0.5)).fillna(0.3).to_dict()
     var = idx.var()
     betas = {c: (float(rets[c].cov(idx) / var) if var and pd.notna(rets[c].cov(idx)) else 1.0) for c in rets.columns}
     return vols, betas
 
 
-def run_research(prices: pd.DataFrame, docs: list[Document], sectors: dict[str, str],
-                 earnings: Optional[pd.DataFrame] = None, horizon: int = 20) -> QuantResearch:
+def run_research(
+    prices: pd.DataFrame,
+    docs: list[Document],
+    sectors: dict[str, str],
+    earnings: pd.DataFrame | None = None,
+    horizon: int = 20,
+) -> QuantResearch:
     panel = F.feature_panel(prices, earnings)
     train = F.training_set(prices, horizon=horizon, panel=panel)
     if len(train) and train["t"].nunique() >= 8:

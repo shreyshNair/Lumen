@@ -1,4 +1,4 @@
-"""Risk-managed PAPER portfolio + stress tests. OWNER: A.
+"""Risk-managed PAPER portfolio + stress tests.
 
 Rules (docs/BUILD_PLAN.md §10):
   universe : p >= ENTRY_P and not abstained; long-only, paper
@@ -8,10 +8,10 @@ Rules (docs/BUILD_PLAN.md §10):
   stress   : RBI +50 bp (company and market reaction estimated from past decisions in the dataset)
              and market −10% (60-day beta); both, combined, and the drawdown after the worst one
 """
+
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Optional
 
 from lumen import config
 from lumen.schemas import Forecast, PortfolioReport, Position
@@ -31,9 +31,16 @@ def build(
     raw = {f.company: (f.p_beat_index - 0.5) / max(vols.get(f.company, 0.3), 0.05) for f in picks}
     total = sum(raw.values())
     if not total:
-        return PortfolioReport(positions=[], cash=1.0, gross=0.0, drawdown=round(drawdown, 4),
-                               notes=[f"No company cleared the {entry_p:.0%} entry bar — 100% cash. "
-                                      "Staying out is a valid decision when the evidence is weak."])
+        return PortfolioReport(
+            positions=[],
+            cash=1.0,
+            gross=0.0,
+            drawdown=round(drawdown, 4),
+            notes=[
+                f"No company cleared the {entry_p:.0%} entry bar — 100% cash. "
+                "Staying out is a valid decision when the evidence is weak."
+            ],
+        )
 
     budget = 1 - min_cash
     w = {c: budget * v / total for c, v in raw.items()}
@@ -70,25 +77,34 @@ def build(
     w = {c: x * brake for c, x in w.items()}
     gross = sum(w.values())
     positions = [
-        Position(company=f.company, sector=sector_of[f.company], weight=round(w[f.company], 4),
-                 p_beat_index=f.p_beat_index, vol=round(vols.get(f.company, 0.3), 4))
-        for f in sorted(picks, key=lambda f: -w[f.company]) if w[f.company] > 0.0005
+        Position(
+            company=f.company,
+            sector=sector_of[f.company],
+            weight=round(w[f.company], 4),
+            p_beat_index=f.p_beat_index,
+            vol=round(vols.get(f.company, 0.3), 4),
+        )
+        for f in sorted(picks, key=lambda f: -w[f.company])
+        if w[f.company] > 0.0005
     ]
     if capped_names:
         notes.append(f"{len(capped_names)} position(s) trimmed to the {max_pos:.0%} single-name cap.")
     if capped_secs:
         notes.append(f"Sector cap ({max_sector:.0%}) applied to: {', '.join(sorted(capped_secs))}.")
-    notes.append(f"Rules: ≤{max_pos:.0%}/name, ≤{max_sector:.0%}/sector, ≥{min_cash:.0%} cash, "
-                 f"brake at −{config.DD_HALVE:.0%}/−{config.DD_FLAT:.0%}. Paper trades only.")
-    return PortfolioReport(positions=positions, cash=round(1 - gross, 4), gross=round(gross, 4), notes=notes,
-                           drawdown=round(drawdown, 4))
+    notes.append(
+        f"Rules: ≤{max_pos:.0%}/name, ≤{max_sector:.0%}/sector, ≥{min_cash:.0%} cash, "
+        f"brake at −{config.DD_HALVE:.0%}/−{config.DD_FLAT:.0%}. Paper trades only."
+    )
+    return PortfolioReport(
+        positions=positions, cash=round(1 - gross, 4), gross=round(gross, 4), notes=notes, drawdown=round(drawdown, 4)
+    )
 
 
 def stress(
     report: PortfolioReport,
     betas: dict[str, float],
     rate_hike_impact: dict[str, float],
-    market_on_hike: Optional[float] = None,
+    market_on_hike: float | None = None,
     drawdown: float = 0.0,
     hike_bps: float = 50.0,
 ) -> tuple[dict[str, float], dict[str, dict[str, float]]]:

@@ -1,9 +1,10 @@
-"""Judge: verified claims -> stance + thesis + "what could go wrong". OWNER: B.
+"""Judge: verified claims -> stance + thesis + "what could go wrong".
 
 The judge never outputs a probability. Its stance is clamped and its evidence strength is
 capped by code from the number of *solid* (medium/high-trust, verified) claims, so a
 confident-sounding model cannot move the forecast on thin evidence.
 """
+
 from __future__ import annotations
 
 import json
@@ -26,7 +27,8 @@ SOLID_FOR_FULL_STRENGTH = 6  # verified medium/high-trust claims needed for evid
 # Guardrail 08: no buy/sell language reaches a first-time investor. Sentences that give advice are
 # dropped whole (rewriting words inside them produces nonsense); "sell-off" and "buyback" are fine.
 ADVICE = re.compile(
-    r"\b(buy|accumulate)\b|\bsell\b(?!-off)|\bhold (the|this|your|on to)\b|\b(you|investors) should (invest|own|exit)\b|"
+    r"\b(buy|accumulate)\b|\bsell\b(?!-off)|\bhold (the|this|your|on to)\b|"
+    r"\b(you|investors) should (invest|own|exit)\b|"
     r"\bbook (your )?profits?\b|\bguarantee[ds]?\b|\btarget price\b",
     re.I,
 )
@@ -59,7 +61,8 @@ def sanitize_judge(raw: dict | None, n_solid: int, bear_claims: list[Claim]) -> 
     strength = min(_f(raw.get("evidence_strength"), 0.0, 1.0), cap)
     abstain = bool(raw.get("abstain")) or n_solid < config.MIN_VERIFIED_CLAIMS or not raw
     thesis = scrub_advice(str(raw.get("thesis") or ""))[:800] or (
-        "The verified evidence for and against is listed below; read it alongside the probability.")
+        "The verified evidence for and against is listed below; read it alongside the probability."
+    )
     risks = [r for r in (scrub_advice(str(x))[:240] for x in (raw.get("risks") or [])) if r][:3]
     for c in bear_claims:  # fill "what could go wrong" from verified bear claims first
         if len(risks) >= 3:
@@ -73,19 +76,35 @@ def sanitize_judge(raw: dict | None, n_solid: int, bear_claims: list[Claim]) -> 
         risks.append(g)
     if abstain:
         stance, strength, thesis = 0.0, 0.0, thesis if raw.get("thesis") else ABSTAIN_THESIS
-    return {"stance": round(stance, 3), "evidence_strength": round(strength, 3), "abstain": abstain,
-            "thesis": thesis, "risks": risks}
+    return {
+        "stance": round(stance, 3),
+        "evidence_strength": round(strength, 3),
+        "abstain": abstain,
+        "thesis": thesis,
+        "risks": risks,
+    }
 
 
-def run_judge(company: str, quant: dict, kept: dict[str, list[Claim]], chatter: list[Claim],
-              rebuttals: dict[str, str], n_solid: int) -> dict:
+def run_judge(
+    company: str,
+    quant: dict,
+    kept: dict[str, list[Claim]],
+    chatter: list[Claim],
+    rebuttals: dict[str, str],
+    n_solid: int,
+) -> dict:
     """Never raises: on LLM failure returns an abstaining, base-rate verdict."""
     try:
         raw = complete_json(
             config.MODEL_JUDGE,
-            prompts.JUDGE.format(quant=json.dumps(quant, default=str), bull=fmt_claims(kept["bull"]),
-                                 bear=fmt_claims(kept["bear"]), qm=fmt_claims(kept["quant_macro"]),
-                                 chatter=fmt_claims(chatter), rebuttals=json.dumps(rebuttals, ensure_ascii=False)),
+            prompts.JUDGE.format(
+                quant=json.dumps(quant, default=str),
+                bull=fmt_claims(kept["bull"]),
+                bear=fmt_claims(kept["bear"]),
+                qm=fmt_claims(kept["quant_macro"]),
+                chatter=fmt_claims(chatter),
+                rebuttals=json.dumps(rebuttals, ensure_ascii=False),
+            ),
             system=prompts.SYSTEM_GUARD,
         )
     except Exception:  # noqa: BLE001

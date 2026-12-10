@@ -1,0 +1,52 @@
+{
+  "fetched_at": "2026-12-09T19:06:11+00:00",
+  "as_of_market_date": "2026-12-08",
+  "period": "5y",
+  "counts": {
+    "companies": 43,
+    "price_rows": 54339,
+    "news": 316,
+    "financials": 43,
+    "earnings_rows": 1030,
+    "rbi_rss": 0,
+    "rbi_history": 10
+  },
+  "sources": {
+    "prices": "Yahoo Finance via yfinance: NSE (*.NS) daily, 5y, adjusted; index ^NSEI (NIFTY 50)",
+    "financials": "Yahoo Finance quarterly income statements via yfinance",
+    "earnings": "Yahoo Finance reported vs estimated EPS via yfinance",
+    "news": "Yahoo Finance headlines via yfinance (medium trust: screened by the guard)",
+    "macro": "RBI press releases RSS (https://rbi.org.in/pressreleases_rss.xml) + RBI repo-rate decision history"
+  },
+  "files": {
+    "prices.csv": {
+      "sha256": "83a3602fc8ab461f77c7a2a173fafbbf5502aeb6fa6d6fb3bbf99a72a3188441",
+      "bytes": 5485849
+    },
+    "companies.csv": {
+      "sha256": "2cb64b552e206d79294896e03bbf10aa98dc3bf33cdb863f89954960c7377c40",
+      "bytes": 1437
+    },
+    "earnings.csv": {
+      "sha256": "462418f05a3dad7409d0b603d9cd55f0035df408d34c1c2ad92c9dacbe74d6d1",
+      "bytes": 31802
+    },
+    "news/news.jsonl": {
+      "sha256": "7a595446cf380963718c51453fd41b65d9b1772d9b0ff6cc9e19faa64561654b",
+      "bytes": 201635
+    },
+    "filings/financials.jsonl": {
+      "sha256": "8068f3ee4ab6ad77f423fbbdb1531be370f27207298620588c6e57a7327fa9a6",
+      "bytes": 31531
+    },
+    "macro/rbi_rss.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "macro/rbi_history.jsonl": {
+      "sha256": "77d2f76e7f3a952ed29ced410bae71ed162f1f55331a6c515213af569f0fcc8d",
+      "bytes": 2644
+    }
+  },
+  "failures": {}
+}

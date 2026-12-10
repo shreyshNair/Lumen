@@ -1,4 +1,4 @@
-"""Dataset adapter. OWNER: A.
+"""Dataset adapter.
 
 Everything downstream depends only on the return types here. The adapter is deliberately
 tolerant of layout because the official dataset's exact format is only known on the day:
@@ -9,17 +9,17 @@ tolerant of layout because the official dataset's exact format is only known on 
   sectors  : companies.csv / metadata.csv / universe.csv, or a `sector` column in prices.
   documents: folders (filings/, transcripts/, macro/, news/, social/ and aliases) holding
              .txt/.md/.json/.jsonl/.csv files. Company is taken from the record, else from the
-             file or folder name if it looks like an anonymised code (e.g. A17).
+             file or folder name if it looks like a company code or NSE symbol (e.g. A17, RELIANCE).
 
 Rules: ONLY the provided dataset. No external market data. Never try to map
 "Company A17" to a real ticker. The index is only relabelled to "INDEX".
 """
+
 from __future__ import annotations
 
 import json
 import re
 from pathlib import Path
-from typing import Optional
 
 import pandas as pd
 
@@ -42,13 +42,27 @@ INDEX_NAMES = re.compile(r"^(index|market|benchmark|mkt|nifty.*|sensex.*|bse.*|n
 COMPANY_CODE = re.compile(r"\b([A-Z]{1,3}\d{1,3})\b")
 
 DOC_FOLDERS: dict[str, SourceType] = {
-    "filings": SourceType.FILING, "filing": SourceType.FILING, "annual_reports": SourceType.FILING,
-    "results": SourceType.FILING, "disclosures": SourceType.FILING, "announcements": SourceType.FILING,
-    "transcripts": SourceType.TRANSCRIPT, "transcript": SourceType.TRANSCRIPT, "earnings_calls": SourceType.TRANSCRIPT,
-    "concalls": SourceType.TRANSCRIPT, "calls": SourceType.TRANSCRIPT,
-    "macro": SourceType.MACRO, "rbi": SourceType.MACRO, "events": SourceType.MACRO, "economy": SourceType.MACRO,
-    "news": SourceType.NEWS, "articles": SourceType.NEWS,
-    "social": SourceType.SOCIAL, "tweets": SourceType.SOCIAL, "posts": SourceType.SOCIAL, "forums": SourceType.SOCIAL,
+    "filings": SourceType.FILING,
+    "filing": SourceType.FILING,
+    "annual_reports": SourceType.FILING,
+    "results": SourceType.FILING,
+    "disclosures": SourceType.FILING,
+    "announcements": SourceType.FILING,
+    "transcripts": SourceType.TRANSCRIPT,
+    "transcript": SourceType.TRANSCRIPT,
+    "earnings_calls": SourceType.TRANSCRIPT,
+    "concalls": SourceType.TRANSCRIPT,
+    "calls": SourceType.TRANSCRIPT,
+    "macro": SourceType.MACRO,
+    "rbi": SourceType.MACRO,
+    "events": SourceType.MACRO,
+    "economy": SourceType.MACRO,
+    "news": SourceType.NEWS,
+    "articles": SourceType.NEWS,
+    "social": SourceType.SOCIAL,
+    "tweets": SourceType.SOCIAL,
+    "posts": SourceType.SOCIAL,
+    "forums": SourceType.SOCIAL,
     "sentiment": SourceType.SOCIAL,
 }
 TEXT_KEYS = ("text", "body", "content", "message", "post", "transcript", "summary", "description", "headline")
@@ -97,7 +111,7 @@ def _is_index(name: str) -> bool:
     return bool(INDEX_NAMES.match(str(name).strip()))
 
 
-def _tidy_prices(df: pd.DataFrame, company_hint: Optional[str] = None) -> Optional[pd.DataFrame]:
+def _tidy_prices(df: pd.DataFrame, company_hint: str | None = None) -> pd.DataFrame | None:
     """Turn one table into long format [date, company, close, (open, high, low, volume)] or None."""
     df = _rename(df)
     if "date" not in df.columns:
@@ -155,14 +169,27 @@ def load_prices(root: Path = DATA_RAW) -> pd.DataFrame:
     return df.sort_values(["company", "date"]).reset_index(drop=True)
 
 
+def load_company_names(root: Path = DATA_RAW) -> dict[str, str]:
+    """company -> display name (e.g. RELIANCE -> Reliance Industries) if the dataset lists names."""
+    p = Path(root) / "companies.csv"
+    if not p.exists():
+        return {}
+    df = pd.read_csv(p)
+    df.columns = [_norm_col(c) for c in df.columns]
+    if not {"company", "name"} <= set(df.columns):
+        return {}
+    return {str(c): str(n) for c, n in zip(df["company"], df["name"], strict=True) if pd.notna(n)}
+
+
 def load_sectors(root: Path = DATA_RAW) -> dict[str, str]:
     """company -> sector (empty dict if the dataset has no sector info)."""
     root = Path(root)
     for p in sorted(root.rglob("*")):
         if not (p.is_file() and p.suffix.lower() in TABLE_EXT):
             continue
-        if not re.search(r"compan|sector|meta|universe|master|info|stocks", p.stem, re.I) and \
-                not re.search(r"price|ohlc", p.stem, re.I):
+        if not re.search(r"compan|sector|meta|universe|master|info|stocks", p.stem, re.I) and not re.search(
+            r"price|ohlc", p.stem, re.I
+        ):
             continue
         try:
             df = _rename(read_table(p))
@@ -170,7 +197,8 @@ def load_sectors(root: Path = DATA_RAW) -> dict[str, str]:
             continue
         if {"company", "sector"} <= set(df.columns):
             d = df.dropna(subset=["company"]).drop_duplicates("company", keep="last")
-            return {str(c).strip(): (str(s) if pd.notna(s) else "Unknown") for c, s in zip(d["company"], d["sector"])}
+            pairs = zip(d["company"], d["sector"], strict=True)
+            return {str(c).strip(): (str(s) if pd.notna(s) else "Unknown") for c, s in pairs}
     return {}
 
 
@@ -179,7 +207,7 @@ def _doc(doc_id: str, source: SourceType, text: str, **kw) -> Document:
     return Document(doc_id=doc_id, source_type=source, trust=TRUST_BY_SOURCE[source], text=text, **kw)
 
 
-def _date(v) -> Optional[pd.Timestamp]:
+def _date(v) -> pd.Timestamp | None:
     if v is None or (isinstance(v, float) and pd.isna(v)):
         return None
     d = pd.to_datetime(v, errors="coerce")
@@ -188,7 +216,7 @@ def _date(v) -> Optional[pd.Timestamp]:
     return d.tz_localize(None) if d.tzinfo else d
 
 
-def _guess_company(stem: str, folder: str) -> Optional[str]:
+def _guess_company(stem: str, folder: str) -> str | None:
     """Company code from 'A17-q2-results' (prefix) or a folder named 'A17'."""
     m = re.match(r"([A-Z]{1,3}\d{1,3})(?![0-9])", stem or "")
     if m:
@@ -196,7 +224,7 @@ def _guess_company(stem: str, folder: str) -> Optional[str]:
     return folder if COMPANY_CODE.fullmatch(folder or "") else None
 
 
-def _source_for(path: Path, root: Path) -> Optional[SourceType]:
+def _source_for(path: Path, root: Path) -> SourceType | None:
     for part in path.relative_to(root).parts[:-1][::-1] + (path.stem,):
         key = _norm_col(part)
         if key in DOC_FOLDERS:
@@ -209,7 +237,9 @@ def _records(f: Path) -> list[dict]:
     if s in {".txt", ".md"}:
         return [{"text": f.read_text(encoding="utf-8", errors="ignore"), "title": f.stem}]
     if s == ".jsonl":
-        return [json.loads(line) for line in f.read_text(encoding="utf-8", errors="ignore").splitlines() if line.strip()]
+        return [
+            json.loads(line) for line in f.read_text(encoding="utf-8", errors="ignore").splitlines() if line.strip()
+        ]
     if s == ".json":
         data = json.loads(f.read_text(encoding="utf-8", errors="ignore"))
         if isinstance(data, dict):
@@ -229,7 +259,16 @@ def load_documents(root: Path = DATA_RAW) -> list[Document]:
     docs: list[Document] = []
     seen: set[str] = set()
     for f in sorted(root.rglob("*")):
-        if not f.is_file() or f.suffix.lower() not in {".txt", ".md", ".json", ".jsonl", ".csv", ".tsv", ".parquet", ".xlsx"}:
+        if not f.is_file() or f.suffix.lower() not in {
+            ".txt",
+            ".md",
+            ".json",
+            ".jsonl",
+            ".csv",
+            ".tsv",
+            ".parquet",
+            ".xlsx",
+        }:
             continue
         source = _source_for(f, root)
         if source is None:
@@ -253,13 +292,19 @@ def load_documents(root: Path = DATA_RAW) -> list[Document]:
             company = r.get("company") or r.get("ticker") or r.get("symbol")
             if source != SourceType.MACRO:
                 company = company or _guess_company(f.stem, f.parent.name)
-            docs.append(_doc(
-                doc_id, source, text,
-                company=str(company).strip() if company else None,
-                date=_date(r.get("date") or r.get("timestamp") or r.get("ts") or r.get("published_at") or r.get("datetime")),
-                title=title or f.stem,
-                meta={k: v for k, v in r.items() if k not in TEXT_KEYS and _jsonable(v)},
-            ))
+            docs.append(
+                _doc(
+                    doc_id,
+                    source,
+                    text,
+                    company=str(company).strip() if company else None,
+                    date=_date(
+                        r.get("date") or r.get("timestamp") or r.get("ts") or r.get("published_at") or r.get("datetime")
+                    ),
+                    title=title or f.stem,
+                    meta={k: v for k, v in r.items() if k not in TEXT_KEYS and _jsonable(v)},
+                )
+            )
     return docs
 
 
@@ -275,7 +320,9 @@ def load_earnings(root: Path = DATA_RAW) -> pd.DataFrame:
     """
     root = Path(root)
     for p in sorted(root.rglob("*")):
-        if not (p.is_file() and p.suffix.lower() in TABLE_EXT and re.search(r"earning|estimate|surprise|eps", p.stem, re.I)):
+        if not (
+            p.is_file() and p.suffix.lower() in TABLE_EXT and re.search(r"earning|estimate|surprise|eps", p.stem, re.I)
+        ):
             continue
         try:
             df = _rename(read_table(p))
@@ -284,7 +331,9 @@ def load_earnings(root: Path = DATA_RAW) -> pd.DataFrame:
         act = next((c for c in df.columns if re.search(r"actual|reported", c)), None)
         est = next((c for c in df.columns if re.search(r"estimate|expected|consensus", c)), None)
         if {"company", "date"} <= set(df.columns) and (("surprise" in df.columns) or (act and est)):
-            out = pd.DataFrame({"company": df["company"].astype(str), "date": pd.to_datetime(df["date"], errors="coerce")})
+            out = pd.DataFrame(
+                {"company": df["company"].astype(str), "date": pd.to_datetime(df["date"], errors="coerce")}
+            )
             if "surprise" in df.columns:
                 out["surprise"] = pd.to_numeric(df["surprise"], errors="coerce")
             else:

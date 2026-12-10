@@ -1,5 +1,5 @@
 "use client";
-// COMPANY — thesis, debate columns, every claim clickable -> highlighted source passage. OWNER: C.
+// COMPANY — thesis, debate columns, every claim clickable -> highlighted source passage.
 import { use, useEffect, useState } from "react";
 import { Claim, get, pct } from "@/lib/api";
 import { ProbBar } from "@/components/ProbBar";
@@ -41,15 +41,16 @@ export default function Company({ params }: { params: Promise<{ code: string }> 
     <section className="grid gap-10 lg:grid-cols-[1fr_22rem]">
       <div>
         <p className="font-mono text-muted">Company {f.company}</p>
-        <h1 className="mt-2 text-4xl" style={{ fontFamily: "var(--font-serif)" }}>{card.headline}</h1>
+        <h1 lang={lang === "hi" ? "hi" : "en"} className="mt-2 text-4xl" style={{ fontFamily: "var(--font-serif)" }}>{card.headline}</h1>
         <div className="mt-4"><ProbBar p={f.p_beat_index} band={[f.band_low, f.band_high]} /></div>
         <div className="mt-4 flex gap-2 text-xs">
-          <button onClick={() => setLang(lang === "en" ? "hi" : "en")} className="rounded border border-line px-2 py-1">
+          <button onClick={() => setLang(lang === "en" ? "hi" : "en")} aria-label={lang === "en" ? "Switch to Hindi" : "Switch to English"}
+            className="rounded border border-line px-2 py-1">
             {lang === "en" ? "हिन्दी" : "English"}
           </button>
-          <button onClick={speak} className="rounded border border-line px-2 py-1">Listen</button>
+          <button onClick={speak} aria-label="Read this summary aloud" className="rounded border border-line px-2 py-1">Listen</button>
         </div>
-        <p className="mt-6 text-lg">{card.what_it_means}</p>
+        <p lang={lang === "hi" ? "hi" : "en"} className="mt-6 text-lg">{card.what_it_means}</p>
         {f.thesis && <p className="mt-4 text-muted">{f.thesis}</p>}
         <p className="mt-2 text-xs text-muted">Quant baseline {pct(f.p_quant)}{f.abstained && " · insufficient evidence, showing base rate"}</p>
 
@@ -101,7 +102,7 @@ export default function Company({ params }: { params: Promise<{ code: string }> 
         <p className="mt-10 text-xs text-muted">{card.disclaimer}</p>
       </div>
 
-      <aside className="h-fit rounded-lg border border-line bg-panel p-5 text-sm lg:sticky lg:top-24">
+      <aside aria-live="polite" aria-label="Source passage" className="h-fit rounded-lg border border-line bg-panel p-5 text-sm lg:sticky lg:top-24">
         {open ? (
           <>
             <p className="font-mono text-xs text-muted">{open.chunk_id}</p>

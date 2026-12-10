@@ -1,0 +1,182 @@
+{
+  "cash": 0.9,
+  "gross": 0.1,
+  "drawdown": 0.0,
+  "stress": {
+    "market_-10%": -0.0089,
+    "rbi_+50bp": 0.0015,
+    "both": -0.0074,
+    "drawdown_now": -0.0,
+    "drawdown_after_worst": -0.0089
+  },
+  "stress_detail": {
+    "market_-10%": {
+      "DLF": -0.00889
+    },
+    "rbi_+50bp": {
+      "DLF": 0.00151
+    },
+    "both": {
+      "DLF": -0.00738
+    }
+  },
+  "notes": [
+    "1 position(s) trimmed to the 10% single-name cap.",
+    "Rules: \u226410%/name, \u226430%/sector, \u226510% cash, brake at \u22128%/\u221215%. Paper trades only.",
+    "RBI stress uses rate sensitivity estimated from 10 past rate decision(s)."
+  ],
+  "paper_track": {
+    "points": [
+      {
+        "date": "2025-06-18",
+        "equity": 1.0,
+        "index": 1.0,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2025-07-16",
+        "equity": 1.0,
+        "index": 1.0161,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2025-08-13",
+        "equity": 1.0,
+        "index": 0.9922,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2025-09-12",
+        "equity": 1.0,
+        "index": 1.0122,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2025-10-13",
+        "equity": 1.0,
+        "index": 1.0167,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2025-11-12",
+        "equity": 1.0,
+        "index": 1.0429,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2025-12-10",
+        "equity": 1.0,
+        "index": 1.0381,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-01-08",
+        "equity": 1.0,
+        "index": 1.0429,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-02-06",
+        "equity": 1.0,
+        "index": 1.0355,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-03-09",
+        "equity": 1.0,
+        "index": 0.9684,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-04-09",
+        "equity": 1.0,
+        "index": 0.9582,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-05-11",
+        "equity": 1.0,
+        "index": 0.9599,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-06-09",
+        "equity": 1.0,
+        "index": 0.9367,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-07-08",
+        "equity": 1.0,
+        "index": 0.9625,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-08-05",
+        "equity": 1.0,
+        "index": 0.9924,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-09-02",
+        "equity": 1.0,
+        "index": 0.9638,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-10-01",
+        "equity": 1.0,
+        "index": 0.9037,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-11-02",
+        "equity": 1.0,
+        "index": 0.9447,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-12-02",
+        "equity": 1.0,
+        "index": 1.0346,
+        "gross": 0.0,
+        "drawdown": 0.0
+      }
+    ],
+    "periods": 18,
+    "total_return": 0.0,
+    "index_return": 0.0346,
+    "max_drawdown": 0.0,
+    "current_drawdown": 0.0,
+    "invested_periods": 0,
+    "hit_rate_vs_index": null,
+    "rules": {
+      "entry_p": 0.55,
+      "max_position": 0.1,
+      "max_sector": 0.3,
+      "min_cash": 0.1,
+      "dd_halve": 0.08,
+      "dd_flat": 0.15
+    },
+    "note": "Out-of-sample paper simulation of the portfolio rules using quant-only forecasts (no LLM), rebalanced every 20 trading days, cash earns 0. Past simulated results do not predict future returns."
+  },
+  "generated": "2026-12-10T11:21:04.658141"
+}

@@ -1,0 +1,20 @@
+# Python lint and format config for the whole repo (engine, API, evals, scripts). Run: ruff check . && ruff format --check .
+line-length = 120
+target-version = "py311"
+extend-exclude = ["node_modules", "apps/web", "data"]
+
+[lint]
+select = [
+  "E", "W",  # pycodestyle
+  "F",       # pyflakes: unused / undefined names
+  "B",       # bugbear: likely bugs
+  "I",       # import order
+  "UP",      # modern Python syntax
+  "SIM",     # simplifications
+]
+ignore = [
+  "UP042",   # keep (str, Enum): StrEnum changes str()/format() output used in prompts and JSON
+]
+
+[lint.isort]
+known-first-party = ["lumen", "apps"]

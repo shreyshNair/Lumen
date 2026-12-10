@@ -2,11 +2,11 @@
 
 Everything that crosses a person's boundary (engine <-> api <-> web) uses these.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -38,10 +38,10 @@ TRUST_BY_SOURCE: dict[SourceType, Trust] = {
 
 class Document(BaseModel):
     doc_id: str
-    company: Optional[str] = None  # e.g. "A17"; None for macro/market-wide
+    company: str | None = None  # e.g. "A17"; None for macro/market-wide
     source_type: SourceType
     trust: Trust
-    date: Optional[datetime] = None
+    date: datetime | None = None
     title: str = ""
     text: str
     meta: dict = Field(default_factory=dict)
@@ -50,12 +50,12 @@ class Document(BaseModel):
 class Chunk(BaseModel):
     chunk_id: str  # f"{doc_id}:p{page}:{passage_idx}"
     doc_id: str
-    company: Optional[str] = None
+    company: str | None = None
     source_type: SourceType
     trust: Trust
     page: int = 0
     passage_idx: int = 0
-    date: Optional[datetime] = None
+    date: datetime | None = None
     text: str
 
 
@@ -64,9 +64,9 @@ class FeedItem(BaseModel):
 
     item_id: str
     source_type: SourceType
-    author: Optional[str] = None
-    ts: Optional[datetime] = None
-    company: Optional[str] = None
+    author: str | None = None
+    ts: datetime | None = None
+    company: str | None = None
     title: str = ""
     text: str
 
@@ -77,7 +77,7 @@ class GuardVerdict(BaseModel):
     injection: bool = False
     injection_spans: list[str] = Field(default_factory=list)
     rumour_score: float = 0.0  # 0 = clean, 1 = almost certainly manipulation
-    corroborated: Optional[bool] = None
+    corroborated: bool | None = None
     reasons: list[str] = Field(default_factory=list)
 
 
@@ -94,13 +94,13 @@ class Claim(BaseModel):
     quote: str
     stance: Stance = Stance.NEUTRAL
     agent: str = ""
-    verified: Optional[bool] = None
-    fail_reason: Optional[str] = None
+    verified: bool | None = None
+    fail_reason: str | None = None
 
 
 class Forecast(BaseModel):
     company: str
-    sector: Optional[str] = None
+    sector: str | None = None
     horizon_days: int = 20  # ~4 weeks of trading days
     p_beat_index: float
     band_low: float
@@ -115,13 +115,13 @@ class Forecast(BaseModel):
     # Verifier audit trail (added, backwards compatible): claims the analysts proposed that failed
     # verification, and verified / proposed for this company. None when no LLM run produced claims.
     dropped_claims: list[Claim] = Field(default_factory=list)
-    citation_pass_rate: Optional[float] = None
-    as_of: Optional[datetime] = None
+    citation_pass_rate: float | None = None
+    as_of: datetime | None = None
 
 
 class Position(BaseModel):
     company: str
-    sector: Optional[str] = None
+    sector: str | None = None
     weight: float
     p_beat_index: float
     vol: float
@@ -155,6 +155,6 @@ class FeedResult(BaseModel):
 
 DISCLAIMER = (
     "Lumen is an educational research tool. It is not investment advice. "
-    "All trades are paper trades on an anonymised historical dataset. "
+    "All trades are paper trades on a dated snapshot of public NSE market data. "
     "Probabilities are uncertain estimates, not promises of returns."
 )

@@ -1,8 +1,9 @@
-"""Bull / Bear / Quant-Macro analysts: retrieve evidence -> atomic claims JSON. OWNER: B.
+"""Bull / Bear / Quant-Macro analysts: retrieve evidence -> atomic claims JSON.
 
 Analysts only *draft* claims. Nothing they say reaches the forecast until the verifier
 (lumen.citations.verifier) has checked every quote against its passage.
 """
+
 from __future__ import annotations
 
 import json
@@ -56,8 +57,11 @@ def run_analyst(role: str, company: str, store: EvidenceStore, quant: dict, k: i
     if not chunks:
         return [], "No evidence found."
     prompt = prompts.ANALYST.format(
-        role=role, role_brief=prompts.ROLES[role], company=company,
-        quant=json.dumps(quant, default=str), evidence=format_evidence(chunks),
+        role=role,
+        role_brief=prompts.ROLES[role],
+        company=company,
+        quant=json.dumps(quant, default=str),
+        evidence=format_evidence(chunks),
     )
     try:
         out = complete_json(config.MODEL_CHEAP, prompt, system=prompts.SYSTEM_GUARD)
@@ -69,7 +73,14 @@ def run_analyst(role: str, company: str, store: EvidenceStore, quant: dict, k: i
     for c in (out.get("claims") or [])[:MAX_CLAIMS]:
         if not isinstance(c, dict):
             continue
-        claims.append(Claim(text=str(c.get("text", ""))[:400], doc_id=str(c.get("doc_id", "")),
-                            chunk_id=str(c.get("chunk_id", "")), quote=str(c.get("quote", ""))[:600],
-                            stance=STANCE[role], agent=role))
+        claims.append(
+            Claim(
+                text=str(c.get("text", ""))[:400],
+                doc_id=str(c.get("doc_id", "")),
+                chunk_id=str(c.get("chunk_id", "")),
+                quote=str(c.get("quote", ""))[:600],
+                stance=STANCE[role],
+                agent=role,
+            )
+        )
     return claims, str(out.get("summary", ""))[:600]

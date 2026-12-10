@@ -1,9 +1,10 @@
-"""Turn quant signal + debate stance into a calibrated, humble probability. OWNER: A.
+"""Turn quant signal + debate stance into a calibrated, humble probability.
 
-p_final = clip( b + λ·(σ(logit(p_quant) + tilt·stance·strength) − b), floor, ceil )
+p_final = clip( σ( logit(b + λ·(p_quant − b)) + tilt·stance·strength + macro_tilt ), floor, ceil )
 Brier punishes overconfidence, so λ < 1 and a hard clip are features, not bugs.
 λ is chosen out-of-sample and may be 0 (pure base rate) if the model has no skill.
 """
+
 from __future__ import annotations
 
 import math
@@ -40,10 +41,12 @@ def reliability(p: np.ndarray, y: np.ndarray, bins: int = 8, lo: float = 0.0, hi
     p, y = np.asarray(p), np.asarray(y)
     edges = np.linspace(lo, hi, bins + 1)
     out = []
-    for i, (a, b) in enumerate(zip(edges[:-1], edges[1:])):
+    for i, (a, b) in enumerate(zip(edges[:-1], edges[1:], strict=True)):
         m = (p >= a) & ((p < b) if i < bins - 1 else (p <= b))
         if m.any():
-            out.append({"bin": f"{a:.2f}-{b:.2f}", "mean_p": float(p[m].mean()), "freq": float(y[m].mean()), "n": int(m.sum())})
+            out.append(
+                {"bin": f"{a:.2f}-{b:.2f}", "mean_p": float(p[m].mean()), "freq": float(y[m].mean()), "n": int(m.sum())}
+            )
     return out
 
 
@@ -66,7 +69,7 @@ class Calibrator:
     fit_info: dict = field(default_factory=dict)
 
     # ---- quant model -------------------------------------------------------
-    def fit(self, train: pd.DataFrame, features: list[str]) -> "Calibrator":
+    def fit(self, train: pd.DataFrame, features: list[str]) -> Calibrator:
         from sklearn.linear_model import LogisticRegression
         from sklearn.pipeline import make_pipeline
         from sklearn.preprocessing import StandardScaler
@@ -89,8 +92,9 @@ class Calibrator:
         return np.clip(self.base_rate + self.lam * (np.asarray(p_raw) - self.base_rate), self.floor, self.ceil)
 
     # ---- final combination -------------------------------------------------
-    def combine(self, p_quant: float, stance: float = 0.0, strength: float = 0.0, abstain: bool = False,
-                macro_tilt: float = 0.0) -> tuple[float, float, float]:
+    def combine(
+        self, p_quant: float, stance: float = 0.0, strength: float = 0.0, abstain: bool = False, macro_tilt: float = 0.0
+    ) -> tuple[float, float, float]:
         """Returns (p, band_low, band_high).
 
         macro_tilt is a logit shift from an accepted macro shock, estimated (and already shrunk) from past
@@ -102,8 +106,10 @@ class Calibrator:
         else:
             stance = max(-1.0, min(1.0, stance))
             strength = max(0.0, min(1.0, strength))
-            raw = _sigmoid(_logit(p_quant) + self.tilt * stance * strength)
-            p = self.base_rate + self.lam * (raw - self.base_rate)
+            # λ shrinks only the price model (it measures the model's out-of-sample skill). The judge's verdict
+            # is separate evidence: a bounded log-odds tilt (≤ ±tilt, scaled by evidence strength) on top.
+            p = self.base_rate + self.lam * (p_quant - self.base_rate)
+            p = _sigmoid(_logit(p) + self.tilt * stance * strength)
         if macro_tilt:
             p = _sigmoid(_logit(p) + macro_tilt)
         p = min(max(p, self.floor), self.ceil)
@@ -112,8 +118,9 @@ class Calibrator:
         half = min(max(half, 0.04), 0.15)
         return round(p, 3), round(max(p - half, 0.0), 3), round(min(p + half, 1.0), 3)
 
-    def tune_lambda(self, p_raw: np.ndarray, y: np.ndarray, grid=LAMBDA_GRID, groups=None,
-                    overlap: float = 1.0) -> float:
+    def tune_lambda(
+        self, p_raw: np.ndarray, y: np.ndarray, grid=LAMBDA_GRID, groups=None, overlap: float = 1.0
+    ) -> float:
         """One-standard-error rule: the SMALLEST λ whose Brier is statistically tied with the best one.
 
         Picking the raw minimum on a small validation slice overfits (it happily trusts a noise model);
@@ -126,14 +133,16 @@ class Calibrator:
             self.lam = 0.0
             return self.lam
         g = np.asarray(groups) if groups is not None else np.arange(len(y))
-        losses = {float(l): (np.clip(self.base_rate + l * (p_raw - self.base_rate), self.floor, self.ceil) - y) ** 2
-                  for l in grid}
-        best = min(losses, key=lambda l: losses[l].mean())
-        for l in sorted(losses):
-            d = pd.Series(losses[l] - losses[best]).groupby(g).mean()
+        losses = {
+            float(lam): (np.clip(self.base_rate + lam * (p_raw - self.base_rate), self.floor, self.ceil) - y) ** 2
+            for lam in grid
+        }
+        best = min(losses, key=lambda lam: losses[lam].mean())
+        for lam in sorted(losses):
+            d = pd.Series(losses[lam] - losses[best]).groupby(g).mean()
             se = d.std(ddof=1) / np.sqrt(len(d)) * np.sqrt(max(overlap, 1.0)) if len(d) > 1 else 0.0
             if d.mean() <= se:
-                self.lam = l
+                self.lam = lam
                 return self.lam
         self.lam = best
         return self.lam
@@ -176,9 +185,13 @@ def fit_production(train: pd.DataFrame, features: list[str], gap: int = 4) -> Ca
     lam, band = cal.lam, cal.resid_sd
     final = Calibrator().fit(train, features)
     final.lam, final.resid_sd = lam, band
-    final.fit_info = {"lambda": lam, "band_sd": round(band, 4), "n_train": int(len(train)),
-                      "base_rate": round(final.base_rate, 4),
-                      "coefs": _coefs(final)}
+    final.fit_info = {
+        "lambda": lam,
+        "band_sd": round(band, 4),
+        "n_train": int(len(train)),
+        "base_rate": round(final.base_rate, 4),
+        "coefs": _coefs(final),
+    }
     return final
 
 
@@ -186,19 +199,22 @@ def _coefs(cal: Calibrator) -> dict[str, float]:
     if cal.model is None:
         return {}
     lr = cal.model[-1]
-    return {f: round(float(c), 4) for f, c in zip(cal.features, lr.coef_[0])}
+    return {f: round(float(c), 4) for f, c in zip(cal.features, lr.coef_[0], strict=True)}
 
 
 def _verdict(b_model: float, b_base: float, lam: float) -> str:
     skill = 1 - b_model / max(b_base, 1e-9)
     if skill >= 0.005:
         return f"Model beats the base rate out-of-sample (Brier skill {skill:+.1%})."
-    return (f"No meaningful skill over the base rate (Brier skill {skill:+.1%}); λ={lam:.2f} keeps forecasts "
-            "close to it — the honest default.")
+    return (
+        f"No meaningful skill over the base rate (Brier skill {skill:+.1%}); λ={lam:.2f} keeps forecasts "
+        "close to it — the honest default."
+    )
 
 
-def walk_forward(train: pd.DataFrame, features: list[str], split: float = 0.7, gap: int = 4,
-                 return_predictions: bool = False) -> dict:
+def walk_forward(
+    train: pd.DataFrame, features: list[str], split: float = 0.7, gap: int = 4, return_predictions: bool = False
+) -> dict:
     """Backtest on visible history: fit on early cut-offs, tune λ on a later slice, score on the last 30%.
 
     An embargo of `gap` cut-offs (5 trading days each) separates the slices because 20-day labels overlap.

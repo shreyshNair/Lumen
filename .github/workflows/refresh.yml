@@ -1,0 +1,46 @@
+name: Daily data refresh
+
+# Asks the deployed API to fetch a fresh market snapshot and rebuild the desk (the old desk keeps serving
+# until the new one is ready). Runs after the NSE close on weekdays. Needs two repository secrets:
+#   LUMEN_API_URL    e.g. https://lumen-api.onrender.com
+#   LUMEN_ADMIN_KEY  the API's LUMEN_ADMIN_KEY
+on:
+  schedule:
+    - cron: "30 11 * * 1-5"   # 11:30 UTC = 17:00 IST, after the 15:30 IST close
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip when the API is not configured
+        id: cfg
+        env:
+          URL: ${{ secrets.LUMEN_API_URL }}
+          KEY: ${{ secrets.LUMEN_ADMIN_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "LUMEN_API_URL / LUMEN_ADMIN_KEY secrets not set; nothing to refresh."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Trigger refresh
+        if: steps.cfg.outputs.skip != 'true'
+        env:
+          URL: ${{ secrets.LUMEN_API_URL }}
+          KEY: ${{ secrets.LUMEN_ADMIN_KEY }}
+        run: |
+          curl --fail-with-body -sS -X POST "$URL/admin/refresh" -H "X-Admin-Key: $KEY"
+      - name: Wait until the new desk is ready
+        if: steps.cfg.outputs.skip != 'true'
+        env:
+          URL: ${{ secrets.LUMEN_API_URL }}
+        run: |
+          for i in $(seq 1 40); do
+            body=$(curl -sS "$URL/health")
+            echo "$body" | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if not d['loading'] else 1)" && break
+            sleep 30
+          done
+          echo "$body" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d); sys.exit(1 if d['error'] else 0)"

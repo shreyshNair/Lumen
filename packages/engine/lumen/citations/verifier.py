@@ -1,4 +1,4 @@
-"""Claim verifier — the citation guarantee. OWNER: B.
+"""Claim verifier — the citation guarantee.
 
 A claim survives only if ALL hold (code checks first, the LLM only sees survivors):
   1. its chunk_id exists in the evidence store (and belongs to doc_id)
@@ -9,13 +9,14 @@ A claim survives only if ALL hold (code checks first, the LLM only sees survivor
 Failures are dropped and counted -> citation pass rate on the Proof page (`STATS`).
 If the entailment model is unavailable we fail CLOSED (claim dropped), never open.
 """
+
 from __future__ import annotations
 
 import re
 import threading
 import unicodedata
 from collections import Counter
-from typing import Iterable, Optional
+from collections.abc import Iterable
 
 from rapidfuzz import fuzz
 
@@ -38,9 +39,12 @@ def reset_stats() -> None:
 def stats_summary() -> dict:
     with _stats_lock:
         n = STATS["checked"]
-        return {"checked": n, "verified": STATS["verified"],
-                "pass_rate": round(STATS["verified"] / n, 4) if n else None,
-                "fail_reasons": dict(STATS["fail_reasons"].most_common())}
+        return {
+            "checked": n,
+            "verified": STATS["verified"],
+            "pass_rate": round(STATS["verified"] / n, 4) if n else None,
+            "fail_reasons": dict(STATS["fail_reasons"].most_common()),
+        }
 
 
 def _record(claims: list[Claim]) -> None:
@@ -53,7 +57,7 @@ def _record(claims: list[Claim]) -> None:
                 STATS["fail_reasons"][fail_category(c.fail_reason)] += 1
 
 
-def fail_category(reason: Optional[str]) -> str:
+def fail_category(reason: str | None) -> str:
     """Bucket a fail_reason for reporting: 'numbers not in quote: ['18']' -> 'numbers not in quote'."""
     if not reason:
         return "unknown"
@@ -82,13 +86,24 @@ def citation_stats(forecasts: Iterable) -> dict:
         "unsupported_in_output": 0,  # by construction: only verified claims ever reach a Forecast
         "by_reason": dict(by_reason.most_common()),
         "by_agent": by_agent,
-        "examples": [{"company": f.company, "agent": c.agent, "claim": c.text, "quote": c.quote,
-                      "chunk_id": c.chunk_id, "reason": c.fail_reason}
-                     for f in fs for c in f.dropped_claims][:12],
-        "note": ("Analysts must cite a passage and quote it exactly. Code checks the passage exists and is about this "
-                 "company, the quote is in it, every number in the claim is in the quote, and an LLM checks the quote "
-                 "supports the claim. Failed claims are removed before the judge sees them. Low-trust social posts "
-                 "can be quoted as chatter but never count as evidence."),
+        "examples": [
+            {
+                "company": f.company,
+                "agent": c.agent,
+                "claim": c.text,
+                "quote": c.quote,
+                "chunk_id": c.chunk_id,
+                "reason": c.fail_reason,
+            }
+            for f in fs
+            for c in f.dropped_claims
+        ][:12],
+        "note": (
+            "Analysts must cite a passage and quote it exactly. Code checks the passage exists and is about this "
+            "company, the quote is in it, every number in the claim is in the quote, and an LLM checks the quote "
+            "supports the claim. Failed claims are removed before the judge sees them. Low-trust social posts "
+            "can be quoted as chatter but never count as evidence."
+        ),
     }
 
 
@@ -115,7 +130,7 @@ def quote_in_chunk(quote: str, chunk_text: str, threshold: float = QUOTE_THRESHO
     return snap_quote(quote, chunk_text, threshold) is not None
 
 
-def snap_quote(quote: str, chunk_text: str, threshold: float = QUOTE_THRESHOLD) -> Optional[str]:
+def snap_quote(quote: str, chunk_text: str, threshold: float = QUOTE_THRESHOLD) -> str | None:
     """Return the exact substring of `chunk_text` that the quote matches, or None.
 
     Snapping means the UI can highlight the passage precisely and numbers are checked against
@@ -159,7 +174,9 @@ def entails_batch(pairs: list[tuple[str, str]]) -> list[tuple[bool, str]]:
     res = []
     for i in range(1, len(pairs) + 1):
         r = by_i.get(i)
-        res.append((r.get("entailed") is True, str(r.get("reason", ""))[:200]) if r else (False, "entailment check missing"))
+        res.append(
+            (r.get("entailed") is True, str(r.get("reason", ""))[:200]) if r else (False, "entailment check missing")
+        )
     return res
 
 
@@ -168,11 +185,11 @@ def entails(quote: str, claim: str) -> tuple[bool, str]:
 
 
 # ------------------------------------------------------------------ verification
-def check_claim(claim: Claim, store: EvidenceStore, company: Optional[str] = None) -> Claim:
+def check_claim(claim: Claim, store: EvidenceStore, company: str | None = None) -> Claim:
     """Deterministic checks 1-4. Returns a copy with verified=None (passed so far) or False."""
     c = claim.model_copy()
     c.verified, c.fail_reason = None, None
-    chunk: Optional[Chunk] = store.by_id.get(c.chunk_id)
+    chunk: Chunk | None = store.by_id.get(c.chunk_id)
     if chunk is None:
         c.verified, c.fail_reason = False, "cited passage does not exist"
         return c
@@ -198,11 +215,11 @@ def check_claim(claim: Claim, store: EvidenceStore, company: Optional[str] = Non
     return c
 
 
-def verify_claim(claim: Claim, store: EvidenceStore, use_llm: bool = True, company: Optional[str] = None) -> Claim:
+def verify_claim(claim: Claim, store: EvidenceStore, use_llm: bool = True, company: str | None = None) -> Claim:
     return _verify([claim], store, use_llm, company)[0]
 
 
-def _verify(claims: list[Claim], store: EvidenceStore, use_llm: bool, company: Optional[str]) -> list[Claim]:
+def _verify(claims: list[Claim], store: EvidenceStore, use_llm: bool, company: str | None) -> list[Claim]:
     checked, seen = [], set()
     for cl in claims:
         c = check_claim(cl, store, company)
@@ -213,7 +230,7 @@ def _verify(claims: list[Claim], store: EvidenceStore, use_llm: bool, company: O
         checked.append(c)
     todo = [c for c in checked if c.verified is None]
     if use_llm and todo:
-        for c, (ok, why) in zip(todo, entails_batch([(c.quote, c.text) for c in todo])):
+        for c, (ok, why) in zip(todo, entails_batch([(c.quote, c.text) for c in todo]), strict=True):
             if not ok:
                 c.verified, c.fail_reason = False, f"quote does not support claim ({why})"
     for c in checked:
@@ -223,8 +240,9 @@ def _verify(claims: list[Claim], store: EvidenceStore, use_llm: bool, company: O
     return checked
 
 
-def verify_all(claims: list[Claim], store: EvidenceStore, use_llm: bool = True,
-               company: Optional[str] = None) -> tuple[list[Claim], list[Claim]]:
+def verify_all(
+    claims: list[Claim], store: EvidenceStore, use_llm: bool = True, company: str | None = None
+) -> tuple[list[Claim], list[Claim]]:
     """Returns (kept, dropped)."""
     checked = _verify(claims, store, use_llm, company)
     return [c for c in checked if c.verified], [c for c in checked if not c.verified]

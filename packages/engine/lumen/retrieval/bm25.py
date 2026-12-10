@@ -1,11 +1,12 @@
-"""BM25 evidence store with company + trust filters. OWNER: A.
+"""BM25 evidence store with company + trust filters.
 
 Stretch: add embeddings (fastembed) and fuse scores with reciprocal rank fusion.
 """
+
 from __future__ import annotations
 
 import re
-from typing import Iterable, Optional
+from collections.abc import Iterable
 
 from rank_bm25 import BM25Okapi
 
@@ -22,7 +23,7 @@ class EvidenceStore:
     def __init__(self, chunks: Iterable[Chunk] = ()):
         self.chunks: list[Chunk] = []
         self.by_id: dict[str, Chunk] = {}
-        self._bm25: Optional[BM25Okapi] = None
+        self._bm25: BM25Okapi | None = None
         self.add(chunks)
 
     def add(self, chunks: Iterable[Chunk]) -> None:
@@ -41,8 +42,8 @@ class EvidenceStore:
         self,
         query: str,
         k: int = 8,
-        company: Optional[str] = None,
-        min_trust: Optional[Trust] = None,
+        company: str | None = None,
+        min_trust: Trust | None = None,
         include_market_wide: bool = True,
     ) -> list[tuple[Chunk, float]]:
         if not self.chunks:
@@ -50,7 +51,7 @@ class EvidenceStore:
         order = {Trust.LOW: 0, Trust.MEDIUM: 1, Trust.HIGH: 2}
         scores = self._index().get_scores(tokenize(query))
         hits = []
-        for c, s in zip(self.chunks, scores):
+        for c, s in zip(self.chunks, scores, strict=True):
             if company and c.company != company and not (include_market_wide and c.company is None):
                 continue
             if min_trust and order[c.trust] < order[min_trust]:

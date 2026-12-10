@@ -1,4 +1,5 @@
 """Central settings, read from env (.env at repo root)."""
+
 from __future__ import annotations
 
 import os
@@ -10,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[3]
 load_dotenv(ROOT / ".env")
 
 DATA_RAW = Path(os.getenv("LUMEN_DATA_DIR", ROOT / "data" / "raw"))
+# Fetch a live NSE snapshot (yfinance + RBI) into DATA_RAW when no price data is there yet.
+LIVE_FETCH = os.getenv("LUMEN_LIVE_FETCH", "1") == "1"
 DATA_PROCESSED = ROOT / "data" / "processed"
 OUTPUTS = ROOT / "outputs"
 CACHE_DB = Path(os.getenv("LUMEN_CACHE_DB", ROOT / "data" / "processed" / "llm_cache.sqlite"))

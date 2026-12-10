@@ -1,5 +1,5 @@
 "use client";
-// PROOF — self-evaluation: Brier vs base rate, reliability, red-team results, LLM cost. OWNER: C (data from A/B).
+// PROOF — self-evaluation: Brier vs base rate, reliability, red-team results, LLM cost.
 import { useEffect, useState } from "react";
 import { CitationStats, get, pct } from "@/lib/api";
 

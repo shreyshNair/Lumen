@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  LUMEN_USE_LLM: "0"      # tests are deterministic: no model calls, no API key needed
+  LUMEN_LIVE_FETCH: "0"   # and no network fetches
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  engine:
+    name: Engine, API and red-team
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e "packages/engine[dev]" -r apps/api/requirements.txt
+      - name: Lint and format check (ruff)
+        run: ruff check . && ruff format --check .
+      - name: Unit tests (engine + API)
+        run: pytest packages/engine apps/api/tests -q
+      - name: Red-team suite (manipulation, injection, market shocks)
+        run: python evals/redteam/run_redteam.py --min-pass 1.0
+
+  web:
+    name: Web type-check, lint and accessibility
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Type-check
+        run: npm --workspace @lumen/web run typecheck
+      - name: Lint, incl. jsx-a11y strict accessibility rules
+        run: npm --workspace @lumen/web run lint
+      - name: Colour contrast (WCAG AA)
+        run: npm --workspace @lumen/web run check:contrast
+      - name: Production build
+        run: npm run build:web
+        env:
+          NEXT_PUBLIC_API_URL: https://api.example.invalid

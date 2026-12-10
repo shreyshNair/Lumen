@@ -1,4 +1,5 @@
 """Part A (data, forecast, portfolio) tests — deterministic, SYNTHETIC data only."""
+
 import json
 
 import numpy as np
@@ -22,8 +23,10 @@ def regime_prices(n_days=400, n_co=16, seed=1, persist=True):
     for k in range(n_co):
         drift = np.repeat(rng.normal(0, 0.003, n_days // 60 + 1), 60)[:n_days] if persist else np.zeros(n_days)
         px = 100 * np.cumprod(1 + rng.normal(drift, 0.012))
-        rows += [{"date": d, "company": f"T{k:02d}", "close": p, "volume": 1e5 * (1 + rng.random())}
-                 for d, p in zip(dates, px)]
+        rows += [
+            {"date": d, "company": f"T{k:02d}", "close": p, "volume": 1e5 * (1 + rng.random())}
+            for d, p in zip(dates, px, strict=True)
+        ]
     return pd.DataFrame(rows)
 
 
@@ -31,7 +34,8 @@ def regime_prices(n_days=400, n_co=16, seed=1, persist=True):
 def test_loader_wide_prices_aliases_and_index(tmp_path):
     d = pd.bdate_range("2025-01-01", periods=5)
     pd.DataFrame({"Date": d, "A01": range(5), "B02": range(10, 15), "NIFTY50": range(100, 105)}).to_csv(
-        tmp_path / "close_prices.csv", index=False)
+        tmp_path / "close_prices.csv", index=False
+    )
     df = load_prices(tmp_path)
     assert set(df.company) == {"A01", "B02", "INDEX"} and len(df) == 15
     assert list(df.columns[:3]) == ["date", "company", "close"]
@@ -40,8 +44,9 @@ def test_loader_wide_prices_aliases_and_index(tmp_path):
 def test_loader_per_company_files_and_sectors(tmp_path):
     (tmp_path / "prices").mkdir()
     for c in ("A01", "A02"):
-        pd.DataFrame({"Trade_Date": pd.bdate_range("2025-01-01", periods=3), "Adj Close": [1, 2, 3],
-                      "Volume": [5, 5, 5]}).to_csv(tmp_path / "prices" / f"{c}.csv", index=False)
+        pd.DataFrame(
+            {"Trade_Date": pd.bdate_range("2025-01-01", periods=3), "Adj Close": [1, 2, 3], "Volume": [5, 5, 5]}
+        ).to_csv(tmp_path / "prices" / f"{c}.csv", index=False)
     pd.DataFrame({"Ticker": ["A01", "A02"], "Industry": ["IT", "Auto"]}).to_csv(tmp_path / "companies.csv", index=False)
     df = load_prices(tmp_path)
     assert set(df.company) == {"A01", "A02"} and "volume" in df.columns
@@ -51,8 +56,14 @@ def test_loader_per_company_files_and_sectors(tmp_path):
 def test_loader_documents_from_tables_and_folders(tmp_path):
     (tmp_path / "news").mkdir()
     (tmp_path / "filings" / "A07").mkdir(parents=True)
-    pd.DataFrame({"headline": ["A03 wins order"], "body": ["Company A03 won a Rs 50 crore order."],
-                  "ticker": ["A03"], "published_at": ["2025-02-01"]}).to_csv(tmp_path / "news" / "feed.csv", index=False)
+    pd.DataFrame(
+        {
+            "headline": ["A03 wins order"],
+            "body": ["Company A03 won a Rs 50 crore order."],
+            "ticker": ["A03"],
+            "published_at": ["2025-02-01"],
+        }
+    ).to_csv(tmp_path / "news" / "feed.csv", index=False)
     (tmp_path / "filings" / "A07" / "q2.txt").write_text("Revenue rose 10%.")
     (tmp_path / "rbi.jsonl").write_text(json.dumps({"date": "2025-02-07", "text": "RBI cut the repo rate by 25 bps."}))
     docs = {d.source_type: d for d in load_documents(tmp_path)}
@@ -64,7 +75,8 @@ def test_loader_documents_from_tables_and_folders(tmp_path):
 
 def test_earnings_surprise_table(tmp_path):
     pd.DataFrame({"company": ["A01"], "date": ["2025-01-03"], "eps_actual": [11.0], "eps_estimate": [10.0]}).to_csv(
-        tmp_path / "earnings.csv", index=False)
+        tmp_path / "earnings.csv", index=False
+    )
     e = load_earnings(tmp_path)
     assert e.surprise.iloc[0] == pytest.approx(0.1)
 
@@ -122,14 +134,17 @@ def test_macro_tilt_survives_shrink_but_not_clip():
 
 
 # ---------------------------------------------------------------- macro
-@pytest.mark.parametrize("text,bps", [
-    ("RBI raises repo rate by 50 bps to 7.0%.", 50),
-    ("The MPC hiked the policy rate by 0.25 percentage points.", 25),
-    ("RBI cut the repo rate by 25 basis points to 6.25%.", -25),
-    ("The repo rate was kept unchanged at 6.50%. Inflation increased slightly.", 0),
-    ("RBI raised the repo rate.", 25),
-    ("Inflation rose to 6% in March.", None),
-])
+@pytest.mark.parametrize(
+    "text,bps",
+    [
+        ("RBI raises repo rate by 50 bps to 7.0%.", 50),
+        ("The MPC hiked the policy rate by 0.25 percentage points.", 25),
+        ("RBI cut the repo rate by 25 basis points to 6.25%.", -25),
+        ("The repo rate was kept unchanged at 6.50%. Inflation increased slightly.", 0),
+        ("RBI raised the repo rate.", 25),
+        ("Inflation rose to 6% in March.", None),
+    ],
+)
 def test_parse_rate_change(text, bps):
     assert parse_rate_change(text) == bps
 
@@ -154,19 +169,35 @@ def test_rate_sensitivity_recovers_planted_effect():
 
 
 def test_find_rate_events_ignores_holds_and_undated():
-    docs = [Document(doc_id="a", source_type=SourceType.MACRO, trust=Trust.HIGH, date=pd.Timestamp("2024-02-01"),
-                     text="RBI hikes repo rate by 25 bps."),
-            Document(doc_id="b", source_type=SourceType.MACRO, trust=Trust.HIGH, date=pd.Timestamp("2024-04-01"),
-                     text="Repo rate unchanged."),
-            Document(doc_id="c", source_type=SourceType.MACRO, trust=Trust.HIGH, text="RBI hikes repo rate by 25 bps.")]
+    docs = [
+        Document(
+            doc_id="a",
+            source_type=SourceType.MACRO,
+            trust=Trust.HIGH,
+            date=pd.Timestamp("2024-02-01"),
+            text="RBI hikes repo rate by 25 bps.",
+        ),
+        Document(
+            doc_id="b",
+            source_type=SourceType.MACRO,
+            trust=Trust.HIGH,
+            date=pd.Timestamp("2024-04-01"),
+            text="Repo rate unchanged.",
+        ),
+        Document(doc_id="c", source_type=SourceType.MACRO, trust=Trust.HIGH, text="RBI hikes repo rate by 25 bps."),
+    ]
     ev = find_rate_events(docs)
     assert [(e.source, e.bps) for e in ev] == [("a", 25.0)]
 
 
 # ---------------------------------------------------------------- portfolio
 def _fs(n=10, p=0.62):
-    return [Forecast(company=f"C{i}", sector="Bank" if i < 6 else "IT", p_beat_index=p, band_low=0.5,
-                     band_high=0.7, p_quant=0.6) for i in range(n)]
+    return [
+        Forecast(
+            company=f"C{i}", sector="Bank" if i < 6 else "IT", p_beat_index=p, band_low=0.5, band_high=0.7, p_quant=0.6
+        )
+        for i in range(n)
+    ]
 
 
 def test_drawdown_brake():
@@ -178,8 +209,9 @@ def test_drawdown_brake():
 
 def test_stress_scenarios_and_post_stress_drawdown():
     rep = build(_fs(), {f"C{i}": 0.2 for i in range(10)})
-    out, detail = stress(rep, {f"C{i}": 1.0 for i in range(10)}, {f"C{i}": -0.02 for i in range(10)},
-                         market_on_hike=-0.01, drawdown=0.05)
+    out, detail = stress(
+        rep, {f"C{i}": 1.0 for i in range(10)}, {f"C{i}": -0.02 for i in range(10)}, market_on_hike=-0.01, drawdown=0.05
+    )
     assert out["market_-10%"] == pytest.approx(-0.10 * rep.gross, abs=1e-3)
     assert out["rbi_+50bp"] == pytest.approx(-0.03 * rep.gross, abs=1e-3)
     assert out["both"] < out["market_-10%"] and out["drawdown_after_worst"] < -0.05
@@ -207,22 +239,42 @@ def test_pipeline_keeps_dropped_claims_and_reports_pass_rate(monkeypatch):
     from lumen.schemas import Claim
 
     prices = regime_prices(n_days=200, n_co=4)
-    doc = Document(doc_id="filings/T00", company="T00", source_type=SourceType.FILING, trust=Trust.HIGH,
-                   text="Revenue from operations rose 14.2% year on year to Rs 1,240 crore in Q2.")
+    doc = Document(
+        doc_id="filings/T00",
+        company="T00",
+        source_type=SourceType.FILING,
+        trust=Trust.HIGH,
+        text="Revenue from operations rose 14.2% year on year to Rs 1,240 crore in Q2.",
+    )
     store = EvidenceStore(chunk_document(doc))
     cid = store.chunks[0].chunk_id
     proposed = [
-        Claim(text="Revenue grew 14.2%", doc_id=doc.doc_id, chunk_id=cid, agent="bull",
-              quote="Revenue from operations rose 14.2% year on year"),
-        Claim(text="Revenue grew 18%", doc_id=doc.doc_id, chunk_id=cid, agent="bull",
-              quote="Revenue from operations rose 14.2% year on year"),
-        Claim(text="Debt doubled", doc_id=doc.doc_id, chunk_id="nope:p1:0", agent="bear", quote="debt doubled in the year"),
+        Claim(
+            text="Revenue grew 14.2%",
+            doc_id=doc.doc_id,
+            chunk_id=cid,
+            agent="bull",
+            quote="Revenue from operations rose 14.2% year on year",
+        ),
+        Claim(
+            text="Revenue grew 18%",
+            doc_id=doc.doc_id,
+            chunk_id=cid,
+            agent="bull",
+            quote="Revenue from operations rose 14.2% year on year",
+        ),
+        Claim(
+            text="Debt doubled", doc_id=doc.doc_id, chunk_id="nope:p1:0", agent="bear", quote="debt doubled in the year"
+        ),
     ]
 
     def fake_debate(company, store_, quant):
         kept, dropped = verify_all(proposed, store_, use_llm=False)
-        return {"claims": kept, "dropped": dropped, "judge": {"stance": 0.2, "evidence_strength": 0.5, "abstain": False,
-                                                              "thesis": "t", "risks": []}}
+        return {
+            "claims": kept,
+            "dropped": dropped,
+            "judge": {"stance": 0.2, "evidence_strength": 0.5, "abstain": False, "thesis": "t", "risks": []},
+        }
 
     monkeypatch.setattr(D, "debate", fake_debate)
     r = run_research(prices, [doc], {})
@@ -238,6 +290,7 @@ def test_pipeline_keeps_dropped_claims_and_reports_pass_rate(monkeypatch):
 
 def test_citation_stats_empty_without_llm():
     from lumen.citations.verifier import citation_stats
+
     f = Forecast(company="X", p_beat_index=0.5, band_low=0.4, band_high=0.6, p_quant=0.5)
     assert citation_stats([f])["pass_rate"] is None
 
@@ -247,10 +300,20 @@ def test_verifier_ignores_digits_inside_company_codes():
     from lumen.ingest.chunker import chunk_document
     from lumen.retrieval.bm25 import EvidenceStore
     from lumen.schemas import Claim
+
     assert _nums("Company A17's revenue rose 14.2% to Rs 1,240 crore in Q2 FY24") == {"14.2", "1240"}
-    doc = Document(doc_id="f/A17", company="A17", source_type=SourceType.FILING, trust=Trust.HIGH,
-                   text="Revenue from operations rose 14.2% year on year to Rs 1,240 crore in Q2.")
+    doc = Document(
+        doc_id="f/A17",
+        company="A17",
+        source_type=SourceType.FILING,
+        trust=Trust.HIGH,
+        text="Revenue from operations rose 14.2% year on year to Rs 1,240 crore in Q2.",
+    )
     s = EvidenceStore(chunk_document(doc))
-    c = Claim(text="Company A17's revenue rose 14.2%", doc_id="f/A17", chunk_id=s.chunks[0].chunk_id,
-              quote="Revenue from operations rose 14.2% year on year")
+    c = Claim(
+        text="Company A17's revenue rose 14.2%",
+        doc_id="f/A17",
+        chunk_id=s.chunks[0].chunk_id,
+        quote="Revenue from operations rose 14.2% year on year",
+    )
     assert verify_claim(c, s, use_llm=False).verified

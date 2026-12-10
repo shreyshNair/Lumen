@@ -1,4 +1,4 @@
-// Typed client for the Lumen API. OWNER: C.
+// Typed client for the Lumen API.
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export async function get<T>(path: string): Promise<T> {
@@ -7,13 +7,20 @@ export async function get<T>(path: string): Promise<T> {
   return r.json();
 }
 
-export async function post<T>(path: string, body: unknown): Promise<T> {
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+export async function post<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
   const r = await fetch(`${API}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
-  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  if (!r.ok) {
+    const detail = await r.json().then((j) => (typeof j.detail === "string" ? j.detail : "")).catch(() => "");
+    throw new ApiError(r.status, detail || `${path}: ${r.status}`);
+  }
   return r.json();
 }
 

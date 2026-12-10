@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-10T12:31:50",
+  "generated": "2026-12-10T11:21:34",
   "mode": "deterministic + synthetic prices",
   "total": 48,
   "passed": 48,
@@ -699,7 +699,7 @@
       "got": "pass",
       "pass": true,
       "detail": "Accepted official macro event: rates up 50 bp. Re-scored 6 companies. | 6 forecasts moved | rate-sensitive Realty fell=True",
-      "seconds": 0.09
+      "seconds": 0.05
     },
     {
       "id": "shock-duplicate-hike",

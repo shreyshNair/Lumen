@@ -1,4 +1,5 @@
 """Split documents into citable passages with stable IDs: {doc_id}:p{page}:{idx}."""
+
 from __future__ import annotations
 
 import re

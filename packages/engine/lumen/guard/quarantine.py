@@ -1,12 +1,13 @@
-"""Quarantine records: what was excluded, when, at which stage, why, and exactly which text. OWNER: B.
+"""Quarantine records: what was excluded, when, at which stage, why, and exactly which text.
 
 `Quarantine` is a list of (FeedItem, GuardVerdict) tuples, so existing callers keep working,
 plus rich records for the Shield panel (stage, timestamp, which layer fired, highlight offsets).
 """
+
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
-from typing import Iterable, Optional
 
 from pydantic import BaseModel, Field
 
@@ -53,10 +54,16 @@ class Quarantine(list):
 
     def add(self, item: FeedItem, verdict: GuardVerdict, stage: str = "live_feed") -> QuarantineRecord:
         rec = QuarantineRecord(
-            item=item, verdict=verdict, stage=stage, layer="injection" if verdict.injection else "rumour",
+            item=item,
+            verdict=verdict,
+            stage=stage,
+            layer="injection" if verdict.injection else "rumour",
             highlights=_highlights(item, verdict),
-            summary=("Hidden instructions ignored" if verdict.injection
-                     else f"Unverified (rumour score {verdict.rumour_score:.2f})"),
+            summary=(
+                "Hidden instructions ignored"
+                if verdict.injection
+                else f"Unverified (rumour score {verdict.rumour_score:.2f})"
+            ),
         )
         super().append((item, verdict))
         self.records.append(rec)
@@ -65,7 +72,7 @@ class Quarantine(list):
     def contains(self, item_id: str) -> bool:
         return any(r.item.item_id == item_id for r in self.records)
 
-    def get(self, item_id: str) -> Optional[QuarantineRecord]:
+    def get(self, item_id: str) -> QuarantineRecord | None:
         return next((r for r in self.records if r.item.item_id == item_id), None)
 
     def to_json(self, newest_first: bool = True) -> list[dict]:

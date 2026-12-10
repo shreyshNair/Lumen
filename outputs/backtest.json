@@ -1,0 +1,305 @@
+{
+  "brier": 0.25030129524772493,
+  "brier_base_rate": 0.2503025568151568,
+  "brier_coin_flip": 0.25,
+  "brier_raw_model": 0.2507871606520525,
+  "skill_vs_base_rate": 5.040169976266995e-06,
+  "log_loss": 0.693751068045145,
+  "ece": 0.019079541624536733,
+  "base_rate": 0.5270330321433861,
+  "test_hit_rate": 0.5079204583754634,
+  "lambda": 0.0,
+  "band_sd": 0.04439368770764118,
+  "n_train": 6751,
+  "n_test": 2967,
+  "test_start": "2025-06-18",
+  "test_end": "2026-11-02",
+  "coefs": {
+    "mom_20": 0.1323,
+    "mom_60": -0.0199,
+    "rs_20": -0.0298,
+    "vol_60": -0.0927,
+    "vol_spike": 0.0982,
+    "dist_high_60": -0.1664,
+    "earn_surprise": -0.0185
+  },
+  "reliability": [
+    {
+      "bin": "0.50-0.55",
+      "mean_p": 0.5270000000000001,
+      "freq": 0.5079204583754634,
+      "n": 2967
+    }
+  ],
+  "verdict": "No meaningful skill over the base rate (Brier skill +0.0%); \u03bb=0.00 keeps forecasts close to it \u2014 the honest default.",
+  "production": {
+    "lambda": 0.0,
+    "band_sd": 0.04,
+    "n_train": 9890,
+    "base_rate": 0.5207,
+    "coefs": {
+      "mom_20": 0.1131,
+      "mom_60": -0.0273,
+      "rs_20": -0.0452,
+      "vol_60": -0.0411,
+      "vol_spike": 0.0825,
+      "dist_high_60": -0.1285,
+      "earn_surprise": -0.0038
+    }
+  },
+  "rate_sensitivity": {
+    "source": "estimated from 10 past rate decision(s)",
+    "n_events": 10,
+    "events": [
+      {
+        "date": "2022-05-04",
+        "bps": 40.0,
+        "source": "macro/rbi-repo-2022-05-04"
+      },
+      {
+        "date": "2022-06-08",
+        "bps": 50.0,
+        "source": "macro/rbi-repo-2022-06-08"
+      },
+      {
+        "date": "2022-08-05",
+        "bps": 50.0,
+        "source": "macro/rbi-repo-2022-08-05"
+      },
+      {
+        "date": "2022-09-30",
+        "bps": 50.0,
+        "source": "macro/rbi-repo-2022-09-30"
+      },
+      {
+        "date": "2022-12-07",
+        "bps": 35.0,
+        "source": "macro/rbi-repo-2022-12-07"
+      },
+      {
+        "date": "2023-02-08",
+        "bps": 25.0,
+        "source": "macro/rbi-repo-2023-02-08"
+      },
+      {
+        "date": "2025-02-07",
+        "bps": -25.0,
+        "source": "macro/rbi-repo-2025-02-07"
+      },
+      {
+        "date": "2025-04-09",
+        "bps": -25.0,
+        "source": "macro/rbi-repo-2025-04-09"
+      },
+      {
+        "date": "2025-06-06",
+        "bps": -50.0,
+        "source": "macro/rbi-repo-2025-06-06"
+      },
+      {
+        "date": "2025-12-05",
+        "bps": -25.0,
+        "source": "macro/rbi-repo-2025-12-05"
+      }
+    ],
+    "market_per25bp": -0.0073,
+    "per25bp": {
+      "HINDALCO": -0.04818,
+      "TATASTEEL": -0.04696,
+      "JSWSTEEL": -0.02167,
+      "RELIANCE": -0.01825,
+      "SHRIRAMFIN": -0.01442,
+      "TECHM": -0.01233,
+      "WIPRO": -0.01102,
+      "CIPLA": -0.01005,
+      "INFY": -0.00752,
+      "BEL": -0.0059,
+      "GRASIM": -0.00588,
+      "HCLTECH": -0.00409,
+      "BAJAJFINSV": -0.00336,
+      "ADANIPORTS": -0.00332,
+      "TITAN": -0.00318,
+      "BAJFINANCE": -0.00128,
+      "TCS": -0.0001,
+      "KOTAKBANK": 0.00074,
+      "GODREJPROP": 0.00238,
+      "NESTLEIND": 0.00293,
+      "LT": 0.00316,
+      "ASIANPAINT": 0.00388,
+      "BHARTIARTL": 0.00398,
+      "SBIN": 0.0041,
+      "ULTRACEMCO": 0.00452,
+      "TATACONSUM": 0.00457,
+      "HDFCLIFE": 0.00461,
+      "AXISBANK": 0.00665,
+      "ONGC": 0.00677,
+      "ICICIBANK": 0.00806,
+      "SUNPHARMA": 0.00811,
+      "M&M": 0.00814,
+      "NTPC": 0.00885,
+      "HDFCBANK": 0.00895,
+      "HINDUNILVR": 0.00965,
+      "APOLLOHOSP": 0.01131,
+      "MARUTI": 0.01151,
+      "POWERGRID": 0.01168,
+      "DLF": 0.01403,
+      "DRREDDY": 0.01422,
+      "BAJAJ-AUTO": 0.01713,
+      "EICHERMOT": 0.02,
+      "ITC": 0.03531
+    }
+  },
+  "paper_track": {
+    "points": [
+      {
+        "date": "2025-06-18",
+        "equity": 1.0,
+        "index": 1.0,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2025-07-16",
+        "equity": 1.0,
+        "index": 1.0161,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2025-08-13",
+        "equity": 1.0,
+        "index": 0.9922,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2025-09-12",
+        "equity": 1.0,
+        "index": 1.0122,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2025-10-13",
+        "equity": 1.0,
+        "index": 1.0167,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2025-11-12",
+        "equity": 1.0,
+        "index": 1.0429,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2025-12-10",
+        "equity": 1.0,
+        "index": 1.0381,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-01-08",
+        "equity": 1.0,
+        "index": 1.0429,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-02-06",
+        "equity": 1.0,
+        "index": 1.0355,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-03-09",
+        "equity": 1.0,
+        "index": 0.9684,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-04-09",
+        "equity": 1.0,
+        "index": 0.9582,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-05-11",
+        "equity": 1.0,
+        "index": 0.9599,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-06-09",
+        "equity": 1.0,
+        "index": 0.9367,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-07-08",
+        "equity": 1.0,
+        "index": 0.9625,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-08-05",
+        "equity": 1.0,
+        "index": 0.9924,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-09-02",
+        "equity": 1.0,
+        "index": 0.9638,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-10-01",
+        "equity": 1.0,
+        "index": 0.9037,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-11-02",
+        "equity": 1.0,
+        "index": 0.9447,
+        "gross": 0.0,
+        "drawdown": 0.0
+      },
+      {
+        "date": "2026-12-02",
+        "equity": 1.0,
+        "index": 1.0346,
+        "gross": 0.0,
+        "drawdown": 0.0
+      }
+    ],
+    "periods": 18,
+    "total_return": 0.0,
+    "index_return": 0.0346,
+    "max_drawdown": 0.0,
+    "current_drawdown": 0.0,
+    "invested_periods": 0,
+    "hit_rate_vs_index": null,
+    "rules": {
+      "entry_p": 0.55,
+      "max_position": 0.1,
+      "max_sector": 0.3,
+      "min_cash": 0.1,
+      "dd_halve": 0.08,
+      "dd_flat": 0.15
+    },
+    "note": "Out-of-sample paper simulation of the portfolio rules using quant-only forecasts (no LLM), rebalanced every 20 trading days, cash earns 0. Past simulated results do not predict future returns."
+  }
+}

@@ -1,5 +1,5 @@
 "use client";
-// PORTFOLIO — paper positions, caps, stress tests. OWNER: C (data from A).
+// PORTFOLIO — paper positions, caps, stress tests.
 import { useEffect, useState } from "react";
 import { get, pct } from "@/lib/api";
 

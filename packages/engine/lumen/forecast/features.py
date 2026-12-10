@@ -1,12 +1,11 @@
-"""Quant features + labels from prices. OWNER: A.
+"""Quant features + labels from prices.
 
 All features are computed once for every (date, company) with trailing windows only, so
 `features_at(t)` uses data up to and including t (no look-ahead) and the rolled-back
 training set costs one pass instead of one pivot per cut-off.
 """
-from __future__ import annotations
 
-from typing import Optional
+from __future__ import annotations
 
 import numpy as np
 import pandas as pd
@@ -33,7 +32,7 @@ def _compound(r: pd.DataFrame | pd.Series, window: int) -> pd.DataFrame | pd.Ser
     return np.expm1(np.log1p(r.fillna(0.0)).rolling(window, min_periods=1).sum())
 
 
-def _earnings_panel(earnings: Optional[pd.DataFrame], dates: pd.DatetimeIndex, cols: pd.Index) -> pd.DataFrame:
+def _earnings_panel(earnings: pd.DataFrame | None, dates: pd.DatetimeIndex, cols: pd.Index) -> pd.DataFrame:
     out = pd.DataFrame(0.0, index=dates, columns=cols)
     if earnings is None or earnings.empty:
         return out
@@ -50,7 +49,7 @@ def _earnings_panel(earnings: Optional[pd.DataFrame], dates: pd.DatetimeIndex, c
     return out
 
 
-def feature_panel(prices: pd.DataFrame, earnings: Optional[pd.DataFrame] = None) -> pd.DataFrame:
+def feature_panel(prices: pd.DataFrame, earnings: pd.DataFrame | None = None) -> pd.DataFrame:
     """MultiIndex (date, company) -> FEATURES, trailing-window only."""
     close = wide_close(prices)
     rets = close.pct_change()
@@ -65,7 +64,9 @@ def feature_panel(prices: pd.DataFrame, earnings: Optional[pd.DataFrame] = None)
     if "volume" in prices.columns and prices["volume"].notna().any():
         vol = prices[prices.company != "INDEX"].pivot(index="date", columns="company", values="volume").sort_index()
         vol = vol.reindex(close.index)
-        f["vol_spike"] = vol.rolling(5, min_periods=1).mean() / vol.rolling(60, min_periods=20).mean().replace(0, np.nan) - 1
+        f["vol_spike"] = (
+            vol.rolling(5, min_periods=1).mean() / vol.rolling(60, min_periods=20).mean().replace(0, np.nan) - 1
+        )
     else:
         f["vol_spike"] = close * 0.0
     f["earn_surprise"] = _earnings_panel(earnings, close.index, close.columns)
@@ -74,7 +75,7 @@ def feature_panel(prices: pd.DataFrame, earnings: Optional[pd.DataFrame] = None)
     return panel.replace([np.inf, -np.inf], np.nan).fillna(0.0)[FEATURES]
 
 
-def features_at(prices: pd.DataFrame, t: pd.Timestamp, panel: Optional[pd.DataFrame] = None) -> pd.DataFrame:
+def features_at(prices: pd.DataFrame, t: pd.Timestamp, panel: pd.DataFrame | None = None) -> pd.DataFrame:
     """One row per company using data up to and including t."""
     panel = panel if panel is not None else feature_panel(prices.loc[prices.date <= t])
     return panel.xs(t, level="date")
@@ -86,7 +87,7 @@ def forward_excess(prices: pd.DataFrame, horizon: int = 20) -> pd.DataFrame:
     idx = build_index(prices)
     fwd = close.shift(-horizon) / close - 1
     idx_fwd = np.expm1(np.log1p(idx.fillna(0.0)).rolling(horizon).sum().shift(-horizon))
-    idx_fwd.iloc[len(idx_fwd) - horizon:] = np.nan
+    idx_fwd.iloc[len(idx_fwd) - horizon :] = np.nan
     return fwd.sub(idx_fwd, axis=0)
 
 
@@ -96,8 +97,14 @@ def label_at(prices: pd.DataFrame, t: pd.Timestamp, horizon: int = 20) -> pd.Ser
     return (ex > 0).astype(int)
 
 
-def training_set(prices: pd.DataFrame, horizon: int = 20, step: int = 5, warmup: int = 65,
-                 earnings: Optional[pd.DataFrame] = None, panel: Optional[pd.DataFrame] = None) -> pd.DataFrame:
+def training_set(
+    prices: pd.DataFrame,
+    horizon: int = 20,
+    step: int = 5,
+    warmup: int = 65,
+    earnings: pd.DataFrame | None = None,
+    panel: pd.DataFrame | None = None,
+) -> pd.DataFrame:
     """Roll the cut-off back through visible history -> (t, company, features..., y, excess)."""
     dates = wide_close(prices).index
     if len(dates) <= warmup + horizon:

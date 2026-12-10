@@ -1,4 +1,4 @@
-"""Bull / Bear / Quant-Macro analysts -> verify -> 1 rebuttal round -> Judge. OWNER: B.
+"""Bull / Bear / Quant-Macro analysts -> verify -> 1 rebuttal round -> Judge.
 
     analysts (cheap, parallel) -> claim verifier (code + 1 batched entailment call each)
       -> low-trust claims split off as "chatter" (context only, never counted as evidence)
@@ -6,6 +6,7 @@
       -> judge (strong model) -> sanitised stance / strength / thesis / risks
 Cost per company ≈ 3 analyst + 3 entailment + 1 rebuttal + 1 judge calls, all disk-cached.
 """
+
 from __future__ import annotations
 
 import json
@@ -25,10 +26,16 @@ def run_rebuttals(company: str, kept: dict[str, list[Claim]]) -> dict[str, str]:
     if not config.REBUTTAL or sum(len(v) for v in kept.values()) < 2:
         return {}
     try:
-        out = complete_json(config.MODEL_CHEAP,
-                            prompts.REBUTTAL.format(company=company, bull=fmt_claims(kept["bull"]),
-                                                    bear=fmt_claims(kept["bear"]), qm=fmt_claims(kept["quant_macro"])),
-                            system=prompts.SYSTEM_GUARD)
+        out = complete_json(
+            config.MODEL_CHEAP,
+            prompts.REBUTTAL.format(
+                company=company,
+                bull=fmt_claims(kept["bull"]),
+                bear=fmt_claims(kept["bear"]),
+                qm=fmt_claims(kept["quant_macro"]),
+            ),
+            system=prompts.SYSTEM_GUARD,
+        )
     except Exception:  # noqa: BLE001
         return {}
     if not isinstance(out, dict):
@@ -69,5 +76,8 @@ def debate(company: str, store: EvidenceStore, quant: dict, use_llm_verify: bool
 
 def debate_json(company: str, store: EvidenceStore, quant: dict) -> str:  # handy for debugging in a REPL
     d = debate(company, store, quant)
-    return json.dumps({**d, "claims": [c.model_dump() for c in d["claims"]],
-                       "dropped": [c.model_dump() for c in d["dropped"]]}, indent=2, default=str)
+    return json.dumps(
+        {**d, "claims": [c.model_dump() for c in d["claims"]], "dropped": [c.model_dump() for c in d["dropped"]]},
+        indent=2,
+        default=str,
+    )

@@ -1,4 +1,5 @@
-"""Plain-language explainer cards (EN + HI). OWNER: C."""
+"""Plain-language explainer cards (EN + HI)."""
+
 from __future__ import annotations
 
 from lumen.schemas import DISCLAIMER, Forecast
@@ -19,7 +20,7 @@ def card_en(f: Forecast) -> dict:
     return {
         "headline": f"Company {f.company}: {pct}% chance to beat the market over ~4 weeks",
         "verdict": verdict_label(f),
-        "band": f"Likely range of our estimate: {round(f.band_low*100)}–{round(f.band_high*100)}%",
+        "band": f"Likely range of our estimate: {round(f.band_low * 100)}–{round(f.band_high * 100)}%",
         "what_it_means": (
             f"Out of 100 situations like this, we'd expect Company {f.company} to do better than the "
             f"overall market in about {pct}. That still means it does worse in about {100 - pct}."

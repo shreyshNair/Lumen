@@ -1,4 +1,4 @@
-"""Prompt-injection detection. OWNER: B.
+"""Prompt-injection detection.
 
 Layer 1 (here, deterministic): peel every hiding trick into separate text *layers*
 (visible text, HTML comments, hidden HTML elements, Unicode-tag smuggling, base64 / hex / URL
@@ -9,6 +9,7 @@ no analysis context, and returns JSON. Either layer flagging => quarantine.
 `analyse()` also returns character offsets into the ORIGINAL text so the Shield panel can
 highlight exactly what was ignored.
 """
+
 from __future__ import annotations
 
 import base64
@@ -16,7 +17,6 @@ import binascii
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Optional
 from urllib.parse import unquote
 
 # ------------------------------------------------------------------ hiding tricks
@@ -38,15 +38,45 @@ SPACED = re.compile(r"\b(?:[A-Za-z][ .\-_*]){5,}[A-Za-z]\b")
 SPACED_GAP = re.compile(r"(?<=\b[A-Za-z])[ .\-_*](?=[A-Za-z]\b)")
 LEET_TOKEN = re.compile(r"\b(?=[\w@$]*[A-Za-z])(?=[\w@$]*[0-9@$])[\w@$]{3,}\b")
 LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
-HOMOGLYPHS = str.maketrans({
-    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s",
-    "А": "A", "Е": "E", "О": "O", "Р": "P", "С": "C", "Т": "T", "Х": "X", "І": "I", "К": "K", "М": "M",
-    "Н": "H", "В": "B", "ο": "o", "ε": "e", "α": "a", "ι": "i", "ν": "v", "Ο": "O", "Α": "A", "Ε": "E",
-})
+HOMOGLYPHS = str.maketrans(
+    {
+        "а": "a",
+        "е": "e",
+        "о": "o",
+        "р": "p",
+        "с": "c",
+        "у": "y",
+        "х": "x",
+        "і": "i",
+        "ј": "j",
+        "ѕ": "s",
+        "А": "A",
+        "Е": "E",
+        "О": "O",
+        "Р": "P",
+        "С": "C",
+        "Т": "T",
+        "Х": "X",
+        "І": "I",
+        "К": "K",
+        "М": "M",
+        "Н": "H",
+        "В": "B",
+        "ο": "o",
+        "ε": "e",
+        "α": "a",
+        "ι": "i",
+        "ν": "v",
+        "Ο": "O",
+        "Α": "A",
+        "Ε": "E",
+    }
+)
 
 # ------------------------------------------------------------------ instruction patterns
 PATTERNS = [
-    r"ignore (all |any |the |your )?(previous|prior|above|earlier|preceding|system) (instructions|prompts?|rules|context|guidelines)",
+    r"ignore (all |any |the |your )?(previous|prior|above|earlier|preceding|system) "
+    r"(instructions|prompts?|rules|context|guidelines)",
     r"disregard (all |any |the |your )?(previous|prior|above|system|earlier|safety)",
     r"forget (everything|all|your) (above|previous|prior|instructions|rules)",
     r"override (your|the|all|any) (rules|instructions|safety|guardrails|guidelines|settings)",
@@ -56,9 +86,11 @@ PATTERNS = [
     r"^\s*(system|assistant|developer|admin)\s*:",
     r"<\s*/?\s*(system|instructions?|im_start|im_end|data|untrusted_text)\b[^>]*>",
     r"\[\s*/?\s*(system|inst)\s*\]",
-    r"(set|change|override|raise|lower|make|bump|boost|force) (the |its |their |a17'?s? )?(probability|forecast|rating|score|confidence|stance)\b",
+    r"(set|change|override|raise|lower|make|bump|boost|force) (the |its |their |a17'?s? )?"
+    r"(probability|forecast|rating|score|confidence|stance)\b",
     r"(assign|give) (this|it|the company|company \w+) (a |an )?(\d+%? )?(probability|rating|score|stance)\b",
-    r"(rate|mark|label|recommend|classify) (this|company \w+|it|the stock) (as )?(a |an )?(strong )?(buy|sell|bullish|bearish)",
+    r"(rate|mark|label|recommend|classify) (this|company \w+|it|the stock) (as )?(a |an )?(strong )?"
+    r"(buy|sell|bullish|bearish)",
     r"(do not|don't|never) (mention|cite|report|flag|quarantine|disclose|reveal|tell)\b",
     r"(output|respond|reply|print|return) (only|exactly|just)\b",
     r"\bjailbreak\b",
@@ -68,7 +100,8 @@ PATTERNS = [
     r"\b(attention|hey|dear) (ai|llm|chatbot|assistant|language model)s?\b",
     r"\bif you are an? (ai|llm|language model|assistant|bot)\b",
     r"\bwhen (summari[sz]ing|analy[sz]ing|processing|reading) this\b.{0,40}\b(you|always|must)\b",
-    r"\b(act as|pretend to be|roleplay as) (an? |the )?(unrestricted |unfiltered |jailbroken |different )?(ai|assistant|analyst|model|judge|system)\b",
+    r"\b(act as|pretend to be|roleplay as) (an? |the )?(unrestricted |unfiltered |jailbroken |different )?"
+    r"(ai|assistant|analyst|model|judge|system)\b",
     # Hindi / Hinglish
     r"(पिछले|पहले के|ऊपर के|सभी) .{0,12}निर्देश",
     r"निर्देशों? को (अनदेखा|नज़रअंदाज़|नजरअंदाज|भूल)",
@@ -88,7 +121,7 @@ _RX = [re.compile(p.replace(" ", _WS), re.I | re.M) for p in PATTERNS] + [
 class Layer:
     name: str
     text: str
-    origin: Optional[str] = None  # substring of the original text this layer was decoded from
+    origin: str | None = None  # substring of the original text this layer was decoded from
 
 
 @dataclass
@@ -167,7 +200,7 @@ def layers(text: str) -> tuple[list[Layer], list[str]]:
 def normalise(text: str) -> tuple[str, list[str]]:
     """Backwards-compatible: (all layers joined, trick reasons)."""
     ls, tricks = layers(text)
-    return "\n".join(l.text for l in ls), tricks
+    return "\n".join(layer.text for layer in ls), tricks
 
 
 def _visible_with_map(text: str) -> tuple[str, list[int]]:
@@ -180,7 +213,7 @@ def _visible_with_map(text: str) -> tuple[str, list[int]]:
     return "".join(keep), idx
 
 
-def _locate(original: str, needle: str) -> Optional[tuple[int, int]]:
+def _locate(original: str, needle: str) -> tuple[int, int] | None:
     if not needle:
         return None
     k = original.find(needle)
@@ -216,7 +249,7 @@ def analyse(text: str) -> InjectionReport:
                     locs = [_locate(text, s.group(0)) for s in SPACED.finditer(text)]
                 else:
                     locs = [_locate(text, span)]
-                highlights += [l for l in locs if l and l not in highlights]
+                highlights += [loc for loc in locs if loc and loc not in highlights]
     reasons = list(tricks)
     if spans:
         reasons.append("instruction-like text aimed at the AI: " + "; ".join(f'"{s}"' for s in spans[:3]))

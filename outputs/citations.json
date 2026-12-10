@@ -1,0 +1,143 @@
+{
+  "companies_with_claims": 43,
+  "proposed": 192,
+  "verified": 112,
+  "dropped": 80,
+  "pass_rate": 0.5833,
+  "unsupported_in_output": 0,
+  "by_reason": {
+    "quote does not support claim": 37,
+    "cited passage does not exist": 33,
+    "numbers not in quote": 7,
+    "quote not found in cited passage": 2,
+    "passage belongs to a different document": 1
+  },
+  "by_agent": {
+    "bear": {
+      "verified": 19,
+      "dropped": 39,
+      "pass_rate": 0.3276
+    },
+    "bull": {
+      "verified": 90,
+      "dropped": 35,
+      "pass_rate": 0.72
+    },
+    "quant_macro": {
+      "verified": 3,
+      "dropped": 6,
+      "pass_rate": 0.3333
+    }
+  },
+  "examples": [
+    {
+      "company": "WIPRO",
+      "agent": "bear",
+      "claim": "Wipro's net profit fell 1.4% YoY, indicating margin pressure.",
+      "quote": "For the quarter ended 30 September 2026, Wipro reported net profit of Rs 3,201 crore, down 1.4% from Rs 3,246 crore a year earlier (quarter ended 30 September 2025).",
+      "chunk_id": "filings/WIPRO/results-2026-09-30:p1:3",
+      "reason": "quote does not support claim (Adds inference about margin pressure)"
+    },
+    {
+      "company": "WIPRO",
+      "agent": "bear",
+      "claim": "Wipro's operating profit rose 7.3% YoY, but the net decline suggests cost pressures.",
+      "quote": "For the quarter ended 30 September 2026, Wipro reported operating profit of Rs 3,999 crore, up 7.3% from Rs 3,727 crore a year earlier (quarter ended 30 September 2025).",
+      "chunk_id": "filings/WIPRO/results-2026-09-30:p1:2",
+      "reason": "quote does not support claim (Adds inference about cost pressures)"
+    },
+    {
+      "company": "WIPRO",
+      "agent": "bear",
+      "claim": "Revenue grew 9.1% YoY, yet the profit squeeze may limit upside.",
+      "quote": "For the quarter ended 30 September 2026, Wipro reported revenue of Rs 24,753 crore, up 9.1% from Rs 22,697 crore a year earlier (quarter ended 30 September 2025).",
+      "chunk_id": "filings/WIPRO/results-2026-09-30:p1:1",
+      "reason": "quote does not support claim (Adds inference about profit squeeze)"
+    },
+    {
+      "company": "WIPRO",
+      "agent": "bear",
+      "claim": "Wipro paid $375mn for Olam's Mindsprint, a sizable acquisition that could strain cash flow.",
+      "quote": "Wipro paid $375mn for Olam's Mindsprint, and HCLTech is absorbing nearly 2,000 Guardian India staff.",
+      "chunk_id": "news/WIPRO/c894cdde-fd85-3319-bb2e-323d9c336b82:p1:1",
+      "reason": "quote does not support claim (Adds inference about cash flow strain)"
+    },
+    {
+      "company": "ADANIPORTS",
+      "agent": "bear",
+      "claim": "Trade rules are getting tougher, tariffs are spreading and shipping routes face fresh geopolitical risk, which could pressure ADANIPORTS earnings.",
+      "quote": "Trade rules are getting tougher, tariffs are spreading and shipping routes face fresh geopolitical risk, yet Asia's inland rail and logistics backbone is quietly becoming more important to how goods move and where profits might pool next.",
+      "chunk_id": "news/ADANIPORTS/5f08564f-a49b-3257-8f93-e17b421f95b4:p1:1",
+      "reason": "quote does not support claim (Quote mentions trade risks but does not reference ADANIPORTS earnings.)"
+    },
+    {
+      "company": "ADANIPORTS",
+      "agent": "bear",
+      "claim": "The near closure of the Strait of Hormuz for non\u2011oil cargo has forced ships onto longer, costlier routes, creating a chokepoint that could reduce cargo volumes at ADANIPORTS.",
+      "quote": "Global trade just hit a chokepoint. The near closure of the Strait of Hormuz for non oil cargo has pushed ships to longer, costlier routes and turned a few Gulf and South Asian ports into critical pressure valves.",
+      "chunk_id": "news/ADANIPORTS/a7ccfbde-08b1-3e10-b6a0-deaee0b70b86:p1:1",
+      "reason": "quote does not support claim (Quote describes route changes but makes no mention of ADANIPORTS cargo volumes.)"
+    },
+    {
+      "company": "ADANIPORTS",
+      "agent": "bear",
+      "claim": "Supply chains are being rewired in real time as tariffs shift and factories relocate, increasing the risk that ADANIPORTS may lose cargo to alternative hubs.",
+      "quote": "Supply chains are being rewired in real time as tariffs shift, factories relocate and multinationals rethink how much risk they are willing to carry in any one country.",
+      "chunk_id": "news/ADANIPORTS/e7e7fc13-0830-3aba-aa28-031d527c1097:p1:1",
+      "reason": "quote does not support claim (Quote discusses supply\u2011chain shifts without linking them to ADANIPORTS losing cargo.)"
+    },
+    {
+      "company": "APOLLOHOSP",
+      "agent": "bull",
+      "claim": "Revenue for Q3\u202f2026 was Rs\u202f7,615\u202fcrore, up 23.0% YoY.",
+      "quote": "For the quarter ended 30 September 2026, Apollo Hospitals reported revenue of Rs 7,615 crore, up 23.0% from Rs 6,189 crore a year earlier (quarter ended 30 September 2025).",
+      "chunk_id": "results-2026-09-30:p1:1",
+      "reason": "cited passage does not exist"
+    },
+    {
+      "company": "APOLLOHOSP",
+      "agent": "bull",
+      "claim": "Operating profit for Q3\u202f2026 was Rs\u202f961\u202fcrore, up 33.6% YoY.",
+      "quote": "For the quarter ended 30 September 2026, Apollo Hospitals reported operating profit of Rs 961 crore, up 33.6% from Rs 719 crore a year earlier (quarter ended 30 September 2025).",
+      "chunk_id": "results-2026-09-30:p1:2",
+      "reason": "cited passage does not exist"
+    },
+    {
+      "company": "APOLLOHOSP",
+      "agent": "bull",
+      "claim": "20\u2011day price momentum is +10.7%.",
+      "quote": "\"mom_20\": 0.107",
+      "chunk_id": "quant_snapshot",
+      "reason": "cited passage does not exist"
+    },
+    {
+      "company": "ASIANPAINT",
+      "agent": "bear",
+      "claim": "Asian Paints ruled out any immediate price hikes despite volatile market conditions, potentially limiting margin expansion.",
+      "quote": "ruled out any immediate price hikes despite volatile",
+      "chunk_id": "news/ASIANPAINT/ae7485b0-d5c5-3659-817c-a4eb96a92034:p1:1",
+      "reason": "quote does not support claim (Claim adds inference about margin expansion not present in the quote)"
+    },
+    {
+      "company": "BAJAJFINSV",
+      "agent": "bear",
+      "claim": "Net margin in Q1 2027 was slightly lower than in Q1 2026.",
+      "quote": "...net margin slightly lower than Q1 2026...",
+      "chunk_id": "news/BAJAJFINSV/2820989c-163a-3447-9012-15175fe2e7d6:p1:1",
+      "reason": "quote not found in cited passage"
+    }
+  ],
+  "note": "Analysts must cite a passage and quote it exactly. Code checks the passage exists and is about this company, the quote is in it, every number in the claim is in the quote, and an LLM checks the quote supports the claim. Failed claims are removed before the judge sees them. Low-trust social posts can be quoted as chatter but never count as evidence.",
+  "verifier_totals": {
+    "checked": 192,
+    "verified": 112,
+    "pass_rate": 0.5833,
+    "fail_reasons": {
+      "quote does not support claim": 37,
+      "cited passage does not exist": 33,
+      "numbers not in quote": 7,
+      "quote not found in cited passage": 2,
+      "passage belongs to a different document": 1
+    }
+  }
+}

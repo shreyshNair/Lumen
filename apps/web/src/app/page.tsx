@@ -1,5 +1,5 @@
 "use client";
-// DESK — every company, its probability of beating the index in ~4 weeks. OWNER: C.
+// DESK — every company, its probability of beating the index in ~4 weeks.
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { get, Row } from "@/lib/api";

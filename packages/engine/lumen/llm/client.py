@@ -1,4 +1,4 @@
-"""Provider-agnostic LLM client with a SQLite disk cache. OWNER: B.
+"""Provider-agnostic LLM client with a SQLite disk cache.
 
 Uses LiteLLM so any provider works by changing the model string in .env, e.g.
   gemini/gemini-2.5-flash, groq/llama-3.3-70b-versatile, openai/gpt-4o-mini
@@ -9,8 +9,10 @@ Design rules
 - `LUMEN_USE_LLM=0` disables network calls entirely (cache hits still served).
 - Tests / offline evals inject a fake model with `set_backend(fn)`; no network needed.
 """
+
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -18,16 +20,23 @@ import re
 import sqlite3
 import threading
 import time
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 from lumen.config import CACHE_DB
 
 _lock = threading.Lock()
-_con: Optional[sqlite3.Connection] = None
-_backend: Optional[Callable[[str, str, str], str]] = None  # (model, system, prompt) -> text
+_con: sqlite3.Connection | None = None
+_backend: Callable[[str, str, str], str] | None = None  # (model, system, prompt) -> text
 
-STATS: dict[str, float] = {"calls": 0, "cache_hits": 0, "errors": 0, "prompt_tokens": 0,
-                           "completion_tokens": 0, "cost_usd": 0.0}
+STATS: dict[str, float] = {
+    "calls": 0,
+    "cache_hits": 0,
+    "errors": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "cost_usd": 0.0,
+}
 TIMEOUT_S = float(os.getenv("LUMEN_LLM_TIMEOUT", 60))
 
 
@@ -35,7 +44,10 @@ class LLMError(RuntimeError):
     """Raised when the model is unavailable, disabled or returns unusable output."""
 
 
-def set_backend(fn: Optional[Callable[[str, str, str], str]]) -> None:
+RETRIES = int(os.getenv("LUMEN_LLM_RETRIES", "6"))
+
+
+def set_backend(fn: Callable[[str, str, str], str] | None) -> None:
     """Route completions to `fn(model, system, prompt) -> text` (tests, offline evals). None = LiteLLM."""
     global _backend
     _backend = fn
@@ -64,7 +76,7 @@ def _key(model: str, system: str, prompt: str, temperature: float) -> str:
     return hashlib.sha256(json.dumps([model, system, prompt, temperature]).encode()).hexdigest()
 
 
-def _cache_get(k: str) -> Optional[str]:
+def _cache_get(k: str) -> str | None:
     with _lock:
         row = _db().execute("SELECT v FROM cache WHERE k=?", (k,)).fetchone()
     return row[0] if row else None
@@ -77,30 +89,40 @@ def _cache_put(k: str, v: str) -> None:
         con.commit()
 
 
+REASONING_MODELS = ("gpt-oss", "o3", "o4-mini", "qwen3", "deepseek-r1")
+
+
+def _reasoning_kw(model: str, max_tokens: int) -> dict:
+    """Reasoning models spend hidden tokens before answering: keep effort low and leave room for the JSON."""
+    if not any(m in model for m in REASONING_MODELS):
+        return {}
+    return {"reasoning_effort": os.getenv("LUMEN_REASONING_EFFORT", "low"), "max_tokens": max_tokens * 3}
+
+
 def _call_litellm(model: str, system: str, prompt: str, temperature: float, max_tokens: int) -> str:
     import litellm  # lazy: tests and --no-llm runs never import it
 
     msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
     last: Exception | None = None
-    for attempt in range(3):
+    for attempt in range(RETRIES):
         try:
-            resp = litellm.completion(model=model, messages=msgs, temperature=temperature,
-                                      max_tokens=max_tokens, timeout=TIMEOUT_S)
+            kw = {"max_tokens": max_tokens, **_reasoning_kw(model, max_tokens)}
+            resp = litellm.completion(model=model, messages=msgs, temperature=temperature, timeout=TIMEOUT_S, **kw)
             break
         except Exception as e:  # noqa: BLE001 — rate limits, timeouts, provider hiccups
             last = e
-            if attempt < 2:
-                time.sleep(2**attempt)
+            if attempt < RETRIES - 1:
+                # Free tiers limit tokens per minute: wait out a rate limit instead of failing the company.
+                rate_limited = "rate" in str(e).lower() or "429" in str(e)
+                time.sleep(min(60, 10 * (attempt + 1)) if rate_limited else 2**attempt)
     else:
         raise LLMError(f"{model} failed after retries: {last}")
     usage = getattr(resp, "usage", None)
     if usage:
         STATS["prompt_tokens"] += getattr(usage, "prompt_tokens", 0) or 0
         STATS["completion_tokens"] += getattr(usage, "completion_tokens", 0) or 0
-    try:
+    with contextlib.suppress(Exception):  # unknown model pricing (e.g. free tiers): cost stays 0
         STATS["cost_usd"] += float(litellm.completion_cost(completion_response=resp) or 0.0)
-    except Exception:  # noqa: BLE001 — unknown model pricing
-        pass
     return resp.choices[0].message.content or ""
 
 
@@ -113,7 +135,11 @@ def complete(model: str, prompt: str, system: str = "", temperature: float = 0.0
     if not llm_enabled():
         raise LLMError("LLM disabled (LUMEN_USE_LLM=0) and no cached answer")
     try:
-        text = _backend(model, system, prompt) if _backend else _call_litellm(model, system, prompt, temperature, max_tokens)
+        text = (
+            _backend(model, system, prompt)
+            if _backend
+            else _call_litellm(model, system, prompt, temperature, max_tokens)
+        )
     except LLMError:
         STATS["errors"] += 1
         raise
@@ -130,7 +156,7 @@ def complete(model: str, prompt: str, system: str = "", temperature: float = 0.0
 _FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.S)
 
 
-def _balanced(body: str) -> Optional[str]:
+def _balanced(body: str) -> str | None:
     """First balanced {...} or [...] block, string-aware."""
     starts = [i for i in (body.find("{"), body.find("[")) if i >= 0]
     if not starts:
