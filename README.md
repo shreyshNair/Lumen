@@ -1,15 +1,16 @@
 # Lumen — signal in the noise
 
 **An autonomous AI research desk for Indian equities that is calibrated, cited and hard to fool.**
-Built for *promptwaves* (jsmyn.labs, 9–10 Dec 2026). **Live App:** https://lumen-web-eta-pied.vercel.app · **API Health:** https://lumen-api-lilac.vercel.app/health · Project page: https://tanmaymahajan26.github.io/Lumen/ · Deploy your own: [docs/DEPLOY.md](docs/DEPLOY.md)
+Built for *promptwaves* (jsmyn.labs, 9–10 Dec 2026). **Live App:** https://lumen-web-eta-pied.vercel.app · **API Health:** https://lumen-api-lilac.vercel.app/health · **Demo Video:** https://youtu.be/t4DZBNyz6A8 · Project page: https://tanmaymahajan26.github.io/Lumen/ · Deploy your own: [docs/DEPLOY.md](docs/DEPLOY.md)
 
 [![CI](https://github.com/shreyshNair/Lumen/actions/workflows/ci.yml/badge.svg)](https://github.com/shreyshNair/Lumen/actions/workflows/ci.yml)
 
 > ⚠️ **Educational research tool, not investment advice.** All trades are **paper trades** on a dated
 > snapshot of public NSE market data. Probabilities are uncertain estimates; no returns are promised.
 
-## Live deployment & screenshots
+## Live deployment, demo & screenshots
 
+- **Demo Video (YouTube):** https://youtu.be/t4DZBNyz6A8
 - **Web App (Vercel):** https://lumen-web-eta-pied.vercel.app
 - **API & Health Check (Vercel Serverless FastAPI):** https://lumen-api-lilac.vercel.app/health · https://lumen-api-lilac.vercel.app/ready
 
