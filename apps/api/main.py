@@ -50,7 +50,8 @@ def health():
 def companies():
     d = desk()
     return [{"company": f.company, "sector": f.sector, "p": f.p_beat_index, "band": [f.band_low, f.band_high],
-             "abstained": f.abstained, "n_claims": len(f.claims), "verdict": card_en(f)["verdict"]}
+             "abstained": f.abstained, "n_claims": len(f.claims), "n_dropped": len(f.dropped_claims),
+             "citation_pass_rate": f.citation_pass_rate, "verdict": card_en(f)["verdict"]}
             for f in sorted(d.forecasts.values(), key=lambda f: -f.p_beat_index)]
 
 
@@ -60,7 +61,8 @@ def forecast(company: str):
     f = d.forecasts.get(company)
     if not f:
         raise HTTPException(404, "unknown company")
-    passages = {c.chunk_id: d.store.by_id[c.chunk_id].model_dump(mode="json") for c in f.claims if c.chunk_id in d.store.by_id}
+    passages = {c.chunk_id: d.store.by_id[c.chunk_id].model_dump(mode="json")
+                for c in f.claims + f.dropped_claims if c.chunk_id in d.store.by_id}
     return {"forecast": f.model_dump(mode="json"), "card_en": card_en(f), "card_hi": card_hi(f), "passages": passages}
 
 
@@ -95,14 +97,12 @@ def quarantine():
 @app.get("/evals")
 def evals():
     d = desk()
-    out = {"llm_usage": STATS, "quarantine": d.quarantine.stats()}
-    if d.debates:
-        out["citations"] = d.citation_report()["overall"]
+    out = {"llm_usage": STATS, "quarantine": d.quarantine.stats(), "citations": d.citation_stats()}
     for name in ("backtest.json", "redteam.json"):
         p = OUTPUTS / name
         if p.exists():
             out[name.removesuffix(".json")] = json.loads(p.read_text(encoding="utf-8"))
     p = OUTPUTS / "citations.json"
-    if "citations" not in out and p.exists():
-        out["citations"] = json.loads(p.read_text(encoding="utf-8")).get("overall")
+    if out["citations"].get("pass_rate") is None and p.exists():  # LLM-off server: show the precomputed run
+        out["citations"] = json.loads(p.read_text(encoding="utf-8"))
     return out

@@ -19,9 +19,19 @@ export async function post<T>(path: string, body: unknown): Promise<T> {
 
 export type Row = {
   company: string; sector: string | null; p: number; band: [number, number];
-  abstained: boolean; n_claims: number; verdict: string;
+  abstained: boolean; n_claims: number; n_dropped: number; citation_pass_rate: number | null; verdict: string;
 };
-export type Claim = { text: string; doc_id: string; chunk_id: string; quote: string; stance: string; agent: string };
+export type Claim = {
+  text: string; doc_id: string; chunk_id: string; quote: string; stance: string; agent: string;
+  verified?: boolean | null; fail_reason?: string | null;
+};
+export type CitationStats = {
+  companies_with_claims: number; proposed: number; verified: number; dropped: number; pass_rate: number | null;
+  unsupported_in_output: number; by_reason: Record<string, number>;
+  by_agent: Record<string, { verified: number; dropped: number; pass_rate: number | null }>;
+  examples: { company: string; agent: string; claim: string; quote: string; chunk_id: string; reason: string }[];
+  note: string;
+};
 export type Verdict = { item_id: string; allowed: boolean; injection: boolean; injection_spans: string[]; rumour_score: number; reasons: string[] };
 export type QuarantineRecord = {
   item: { item_id: string; source_type: string; author: string | null; company: string | null; title: string; text: string };

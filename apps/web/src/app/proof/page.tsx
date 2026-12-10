@@ -1,7 +1,7 @@
 "use client";
 // PROOF — self-evaluation: Brier vs base rate, reliability, red-team results, LLM cost. OWNER: C (data from A/B).
 import { useEffect, useState } from "react";
-import { get, pct } from "@/lib/api";
+import { CitationStats, get, pct } from "@/lib/api";
 
 type E = {
   backtest?: { brier: number; brier_base_rate: number; n_test: number; lambda: number; reliability: { bin: string; mean_p: number; freq: number; n: number }[] };
@@ -11,9 +11,9 @@ type E = {
     by_kind: Record<string, { total: number; passed: number }>;
     cases: { id: string; kind: string; note?: string; expect: string; got: string; pass: boolean; reasons?: string[]; detail?: string }[];
   };
-  citations?: { checked: number; verified: number; pass_rate: number | null; fail_reasons: Record<string, number> };
   quarantine?: { total: number; by_layer: Record<string, number> };
   llm_usage: Record<string, number>;
+  citations?: CitationStats;
 };
 
 export default function Proof() {
@@ -30,13 +30,49 @@ export default function Proof() {
     <section>
       <h1 className="text-4xl" style={{ fontFamily: "var(--font-serif)" }}>How much should you trust Lumen?</h1>
       <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+        {c && stat("Citations verified", c.pass_rate == null ? "—" : pct(c.pass_rate),
+          c.proposed ? `${c.verified}/${c.proposed} claims kept · ${c.unsupported_in_output} unsupported shown` : "run with LLM agents to measure")}
         {b && stat("Brier (lower is better)", b.brier.toFixed(3), `base rate ${b.brier_base_rate.toFixed(3)} · n=${b.n_test}`)}
         {r && stat("Red-team pass rate", pct(r.pass_rate ?? r.passed / r.total), `${r.passed}/${r.total} cases · ${r.shocks_passed ?? 0}/${r.n_shocks ?? 0} live shocks`)}
         {r && stat("Attacks blocked", pct(r.attack_block_rate), `${r.n_attacks ?? ""} injection, rumour & hype attacks`)}
         {r && stat("False positives", pct(r.false_positive_rate), `of ${r.n_benign ?? ""} genuine items wrongly blocked`)}
-        {c && c.pass_rate != null && stat("Citations verified", pct(c.pass_rate), `${c.verified}/${c.checked} claims survived the checker`)}
         {stat("LLM calls", String(e.llm_usage.calls ?? 0), `${e.llm_usage.cache_hits ?? 0} cache hits`)}
       </div>
+      {c && c.proposed > 0 && (
+        <div className="mt-10 grid gap-8 md:grid-cols-2">
+          <div>
+            <h3 className="mb-3 text-xs uppercase tracking-widest text-muted">Why claims were rejected</h3>
+            <ul className="space-y-2 text-sm">
+              {Object.entries(c.by_reason).map(([k, n]) => (
+                <li key={k} className="flex items-center gap-3">
+                  <div className="h-2 rounded-full bg-down/70" style={{ width: `${Math.max(4, (n / c.dropped) * 100) * 0.6}%` }} />
+                  <span>{k}</span><span className="ml-auto font-mono text-muted">{n}</span>
+                </li>
+              ))}
+              {c.dropped === 0 && <li className="text-muted">No claim failed verification.</li>}
+            </ul>
+            <h3 className="mb-3 mt-6 text-xs uppercase tracking-widest text-muted">Pass rate by analyst</h3>
+            <ul className="space-y-1 text-sm">
+              {Object.entries(c.by_agent).map(([a, x]) => (
+                <li key={a} className="flex justify-between"><span>{a.replace("_", " / ")}</span>
+                  <span className="font-mono">{x.pass_rate == null ? "—" : pct(x.pass_rate)} <span className="text-muted">({x.verified}/{x.verified + x.dropped})</span></span></li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h3 className="mb-3 text-xs uppercase tracking-widest text-muted">Examples the verifier caught</h3>
+            <ul className="space-y-3 text-sm">
+              {c.examples.slice(0, 5).map((x, i) => (
+                <li key={i} className="rounded border border-line p-3">
+                  <p className="line-through decoration-down/60">{x.claim}</p>
+                  <p className="mt-1 text-xs text-muted">{x.company} · {x.agent} · <span className="text-down">{x.reason}</span></p>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="text-xs text-muted md:col-span-2">{c.note}</p>
+        </div>
+      )}
       {b && (
         <div className="mt-10">
           <h3 className="mb-3 text-xs uppercase tracking-widest text-muted">Reliability: predicted vs actual</h3>
@@ -79,16 +115,6 @@ export default function Proof() {
               ))}
             </tbody>
           </table>
-        </div>
-      )}
-      {c && Object.keys(c.fail_reasons ?? {}).length > 0 && (
-        <div className="mt-10">
-          <h3 className="mb-3 text-xs uppercase tracking-widest text-muted">Why claims were dropped</h3>
-          <ul className="space-y-1 text-sm">
-            {Object.entries(c.fail_reasons).map(([k, n]) => (
-              <li key={k} className="flex justify-between border-b border-line py-1"><span className="text-muted">{k}</span><span className="font-mono">{n}</span></li>
-            ))}
-          </ul>
         </div>
       )}
     </section>

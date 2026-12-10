@@ -7,7 +7,8 @@ import { ProbBar } from "@/components/ProbBar";
 type Passage = { chunk_id: string; doc_id: string; source_type: string; trust: string; text: string };
 type Data = {
   forecast: { company: string; p_beat_index: number; band_low: number; band_high: number; thesis: string;
-              risks: string[]; claims: Claim[]; abstained: boolean; p_quant: number };
+              risks: string[]; claims: Claim[]; abstained: boolean; p_quant: number;
+              dropped_claims?: Claim[]; citation_pass_rate?: number | null };
   card_en: { headline: string; what_it_means: string; disclaimer: string };
   card_hi: { headline: string; what_it_means: string; disclaimer: string };
   passages: Record<string, Passage>;
@@ -69,6 +70,28 @@ export default function Company({ params }: { params: Promise<{ code: string }> 
           ))}
         </div>
 
+        {f.citation_pass_rate != null && (
+          <p className="mt-6 text-xs text-muted">
+            Verifier kept {f.claims.length} of {f.claims.length + (f.dropped_claims?.length ?? 0)} claims
+            ({pct(f.citation_pass_rate)}). Only kept claims reached the judge.
+          </p>
+        )}
+        {(f.dropped_claims?.length ?? 0) > 0 && (
+          <details className="mt-3">
+            <summary className="cursor-pointer text-xs uppercase tracking-widest text-muted">
+              Rejected by the verifier ({f.dropped_claims!.length})
+            </summary>
+            <ul className="mt-3 space-y-2">
+              {f.dropped_claims!.map((c, i) => (
+                <li key={i}>
+                  <button onClick={() => setOpen(c)} className="text-left text-sm text-muted line-through decoration-down/60">{c.text}</button>
+                  <span className="ml-2 text-xs text-down">{c.fail_reason}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+
         {f.risks.length > 0 && (
           <div className="mt-10">
             <h3 className="mb-2 text-xs uppercase tracking-widest text-muted">What could go wrong</h3>
@@ -82,6 +105,9 @@ export default function Company({ params }: { params: Promise<{ code: string }> 
         {open ? (
           <>
             <p className="font-mono text-xs text-muted">{open.chunk_id}</p>
+            {open.verified === false && (
+              <p className="mt-1 text-xs text-down">Rejected: {open.fail_reason}. Shown for transparency; not used.</p>
+            )}
             <p className="mt-1 text-xs text-muted">
               {d.passages[open.chunk_id]?.source_type} · trust {d.passages[open.chunk_id]?.trust}
             </p>

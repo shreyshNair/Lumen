@@ -18,13 +18,16 @@ import pandas as pd
 
 from lumen import config
 from lumen.forecast import features as F
-from lumen.forecast.calibrate import Calibrator, _logit, _sigmoid
-from lumen.forecast.macro import parse_rate_change, rate_tilt
+from lumen.citations.verifier import citation_stats, stats_summary
+from lumen.forecast.calibrate import Calibrator
+from lumen.forecast.macro import describe, parse_rate_change, rate_tilt
+from lumen.forecast.research import QuantResearch, run_research
 from lumen.guard import injection
 from lumen.guard.manipulation import assess, infer_company
 from lumen.guard.quarantine import Quarantine
 from lumen.ingest.chunker import chunk_document
-from lumen.ingest.loaders import feed_item_to_document, load_documents, load_prices, load_sectors
+from lumen.ingest.loaders import (feed_item_to_document, load_documents, load_earnings, load_prices,
+                                  load_sectors)
 from lumen.portfolio.construct import build, stress
 from lumen.retrieval.bm25 import EvidenceStore
 from lumen.schemas import (Claim, FeedItem, FeedResult, Forecast, ForecastDiff, GuardVerdict, PortfolioReport,
@@ -45,6 +48,7 @@ class Desk:
     store: EvidenceStore
     sectors: dict[str, str]
     calibrator: Calibrator
+    research: Optional[QuantResearch] = None
     feed: list[FeedItem] = field(default_factory=list)
     quarantine: Quarantine = field(default_factory=Quarantine)
     forecasts: dict[str, Forecast] = field(default_factory=dict)
@@ -52,7 +56,6 @@ class Desk:
     rate_shock_bps: float = 0.0  # cumulative accepted live rate change
     use_llm: bool = True
     judges: dict[str, dict] = field(default_factory=dict)  # company -> sanitised judge verdict (reused on macro)
-    debates: dict[str, dict] = field(default_factory=dict)  # company -> citation stats of the last debate
     applied: dict[str, FeedResult] = field(default_factory=dict)  # fingerprint -> result (idempotency)
 
     def __post_init__(self) -> None:
@@ -64,13 +67,14 @@ class Desk:
     def load(cls, use_llm: bool = True) -> "Desk":
         prices = load_prices()
         docs = load_documents()
+        sectors = load_sectors()
         store = EvidenceStore(c for d in docs for c in chunk_document(d))
-        train = F.training_set(prices)
-        cal = Calibrator().fit(train, F.FEATURES) if len(train) else Calibrator()
+        research = run_research(prices, docs, sectors, earnings=load_earnings())
         feed = [FeedItem(item_id=d.doc_id, source_type=d.source_type, author=d.meta.get("author"),
                          ts=d.date, company=d.company, text=d.text)
                 for d in docs if d.source_type in (SourceType.NEWS, SourceType.SOCIAL)]
-        desk = cls(prices=prices, store=store, sectors=load_sectors(), calibrator=cal, feed=feed, use_llm=use_llm)
+        desk = cls(prices=prices, store=store, sectors=sectors, calibrator=research.calibrator, research=research,
+                   feed=feed, use_llm=use_llm)
         desk.screen_dataset()
         return desk
 
@@ -116,84 +120,100 @@ class Desk:
     def companies(self) -> list[str]:
         return sorted(c for c in self.prices.company.unique() if c != "INDEX")
 
+    def features_now(self) -> pd.DataFrame:
+        if self.research is not None:
+            return self.research.panel.xs(self.as_of, level="date")
+        return F.features_at(self.prices, self.as_of)
+
+    def macro_tilt(self, company: str) -> float:
+        """Logit shift from accepted live rate moves: A's data-driven per-company sensitivity when available,
+        sector priors otherwise (e.g. synthetic desks in tests / red-team)."""
+        if not self.rate_shock_bps:
+            return 0.0
+        if self.research is not None:
+            return self.research.rate.tilt(company, self.rate_shock_bps)
+        return rate_tilt(self.sectors.get(company), self.rate_shock_bps)
+
     def _quant(self, company: str, X: pd.DataFrame) -> tuple[float, dict]:
         row = X.loc[[company]]
         p_q = float(self.calibrator.p_quant(row)[0])
-        if self.rate_shock_bps:
-            p_q = _sigmoid(_logit(p_q) + rate_tilt(self.sectors.get(company), self.rate_shock_bps))
         quant = {k: round(float(v), 4) for k, v in row.iloc[0].items()} | {"p_quant": round(p_q, 3)}
+        if self.rate_shock_bps:
+            quant["rate_shock_bps"] = self.rate_shock_bps
+            if self.research is not None:
+                quant["rate_shock_expected_excess_20d"] = round(self.research.rate.impact(company, self.rate_shock_bps), 4)
         if self.macro_notes:
             quant["new_macro_events"] = self.macro_notes
         return p_q, quant
 
-    def _forecast(self, company: str, p_q: float, j: dict, claims: list[Claim]) -> Forecast:
+    def _forecast(self, company: str, p_q: float, j: dict, claims: list[Claim], dropped: list[Claim],
+                  pass_rate: Optional[float]) -> Forecast:
         abstain = bool(j.get("abstain"))
-        p, lo, hi = self.calibrator.combine(p_q, float(j.get("stance", 0)), float(j.get("evidence_strength", 0)), abstain)
-        tilt = rate_tilt(self.sectors.get(company), self.rate_shock_bps) if self.rate_shock_bps else 0.0
-        if abstain and tilt:
-            # Not enough company evidence to lean, but an official rate move still applies to its sector:
-            # base rate + the sector's rate tilt, shrunk and clipped like every other forecast.
-            p, _, _ = self.calibrator.combine(_sigmoid(_logit(self.calibrator.base_rate) + tilt))
-            half = (hi - lo) / 2
-            lo, hi = round(max(p - half, 0.0), 3), round(min(p + half, 1.0), 3)
+        # The macro tilt applies after shrinkage and also to abstaining companies (base rate + rate effect).
+        tilt = self.macro_tilt(company)
+        p, lo, hi = self.calibrator.combine(p_q, float(j.get("stance", 0)), float(j.get("evidence_strength", 0)),
+                                            abstain, macro_tilt=tilt)
         risks = list(j.get("risks", []))
-        if self.rate_shock_bps:
-            t = rate_tilt(self.sectors.get(company), self.rate_shock_bps)
-            if t < 0:
-                risks = [f"Rates moved {self.rate_shock_bps:+.0f} bp; {self.sectors.get(company) or 'this sector'} "
-                         f"has tended to lag the market after rate hikes."] + risks[:2]
+        if tilt < 0:
+            risks = [f"Rates moved {self.rate_shock_bps:+.0f} bp; {self.sectors.get(company) or 'this company'} "
+                     f"has tended to lag the market after such moves."] + risks[:2]
         f = Forecast(company=company, sector=self.sectors.get(company), p_beat_index=p, band_low=lo, band_high=hi,
                      abstained=abstain, p_quant=round(p_q, 3), judge_stance=float(j.get("stance", 0)),
                      evidence_strength=float(j.get("evidence_strength", 0)), thesis=j.get("thesis", ""),
-                     risks=risks, claims=claims, as_of=self.as_of.to_pydatetime())
+                     risks=risks, claims=claims, dropped_claims=dropped, citation_pass_rate=pass_rate,
+                     as_of=self.as_of.to_pydatetime())
         self.forecasts[company] = f
         return f
 
     def run_company(self, company: str, X: Optional[pd.DataFrame] = None) -> Forecast:
         from lumen.agents.debate import debate
 
-        X = X if X is not None else F.features_at(self.prices, self.as_of)
+        X = X if X is not None else self.features_now()
         p_q, quant = self._quant(company, X)
         claims: list[Claim] = []
+        dropped: list[Claim] = []
+        pass_rate: Optional[float] = None
         j = dict(NO_JUDGE)
         if self.use_llm:
             try:
                 d = debate(company, self.store, quant)
-                j, claims = d["judge"], d["claims"]
-                self.debates[company] = {"n_solid": d["n_solid"], "n_dropped": len(d["dropped"]),
-                                         "n_claims": len(claims), "citation_pass_rate": d["citation_pass_rate"],
-                                         "dropped": [{"agent": c.agent, "claim": c.text, "chunk_id": c.chunk_id,
-                                                      "reason": c.fail_reason} for c in d["dropped"]]}
+                j, claims, dropped = d["judge"], d["claims"], d["dropped"]
+                n_prop = len(claims) + len(dropped)
+                pass_rate = round(len(claims) / n_prop, 4) if n_prop else None
             except Exception:  # noqa: BLE001 — a broken debate must never take the desk down
                 log.exception("debate failed for %s; falling back to quant only", company)
                 j = dict(NO_JUDGE, abstain=True, thesis="Analysis unavailable right now; showing the base rate.")
         self.judges[company] = j
-        return self._forecast(company, p_q, j, claims)
+        return self._forecast(company, p_q, j, claims, dropped, pass_rate)
 
     def recombine(self, companies: list[str], X: Optional[pd.DataFrame] = None) -> None:
-        """Deterministic re-run: fresh quant (incl. rate tilt) + each company's existing judge verdict.
+        """Deterministic re-run: fresh quant + macro tilt + each company's existing judge verdict.
         No LLM calls — this is the < 1 s path used for macro shocks during live judging."""
-        X = X if X is not None else F.features_at(self.prices, self.as_of)
+        X = X if X is not None else self.features_now()
         for c in companies:
             p_q, _ = self._quant(c, X)
             prev = self.forecasts.get(c)
-            self._forecast(c, p_q, self.judges.get(c, NO_JUDGE), prev.claims if prev else [])
+            self._forecast(c, p_q, self.judges.get(c, NO_JUDGE), prev.claims if prev else [],
+                           prev.dropped_claims if prev else [], prev.citation_pass_rate if prev else None)
 
     def run_all(self, companies: Optional[list[str]] = None) -> dict[str, Forecast]:
-        X = F.features_at(self.prices, self.as_of)
+        X = self.features_now()
         for c in companies or self.companies():
             self.run_company(c, X)
         return self.forecasts
 
     def portfolio(self) -> PortfolioReport:
-        close = F.wide_close(self.prices)
-        rets = close.pct_change().iloc[-60:]
-        idx = F.build_index(self.prices).iloc[-60:]
-        vols = (rets.std() * (252 ** 0.5)).to_dict()
-        betas = {c: float(rets[c].cov(idx) / idx.var()) if idx.var() else 1.0 for c in rets.columns}
-        rep = build(list(self.forecasts.values()), vols)
-        # TODO(A): estimate rate_hike_impact from past RBI hike dates in the macro feed
-        rep.stress = stress(rep, betas, rate_hike_impact={})
+        r = self.research or run_research(self.prices, [], self.sectors)
+        dd = float(r.track.get("current_drawdown") or 0.0)
+        rep = build(list(self.forecasts.values()), r.vols, drawdown=dd)
+        hike = 50.0
+        impact = {c: r.rate.impact(c, hike) for c in r.rate.per25}
+        rep.stress, rep.stress_detail = stress(rep, r.betas, impact, market_on_hike=r.rate.market_per25 * hike / 25,
+                                               drawdown=dd, hike_bps=hike)
+        rep.notes.append(f"RBI stress uses rate sensitivity {r.rate.source}.")
+        if self.rate_shock_bps:
+            rep.notes.append(f"Live macro shock applied: rates {self.rate_shock_bps:+.0f} bp.")
+        rep.track = r.track
         return rep
 
     # ------------------------------------------------------------------ live feed (shock handler)
@@ -262,9 +282,10 @@ class Desk:
         def why(c: str) -> str:
             f = self.forecasts[c]
             if item.source_type == SourceType.MACRO and self.rate_shock_bps:
-                t = rate_tilt(self.sectors.get(c), self.rate_shock_bps)
+                if self.research is not None:
+                    return describe(c, self.sectors.get(c), self.research.rate, self.rate_shock_bps)
                 sec = self.sectors.get(c) or "this sector"
-                verb = "lag" if t < 0 else "hold up vs"
+                verb = "lag" if self.macro_tilt(c) < 0 else "hold up vs"
                 return (f"Rates {'up' if self.rate_shock_bps > 0 else 'down'} {abs(self.rate_shock_bps):.0f} bp: "
                         f"{sec} has tended to {verb} the market after {'hikes' if self.rate_shock_bps > 0 else 'cuts'}.")
             cited = [cl for cl in f.claims if cl.doc_id == new_doc]
@@ -280,26 +301,28 @@ class Desk:
         return FeedResult(verdict=v, rerun_companies=targets, diffs=diffs, message=msg)
 
     # ------------------------------------------------------------------ export
-    def citation_report(self) -> dict:
-        from lumen.citations.verifier import stats_summary
-
-        per = {c: {k: v for k, v in d.items() if k != "dropped"} for c, d in self.debates.items()}
-        dropped = [dict(company=c, **x) for c, d in self.debates.items() for x in d.get("dropped", [])]
-        return {"overall": stats_summary(), "per_company": per, "dropped_examples": dropped[:50]}
+    def citation_stats(self) -> dict:
+        """Per-forecast audit trail (A) + running verifier totals incl. claims from re-runs (B)."""
+        return citation_stats(self.forecasts.values()) | {"verifier_totals": stats_summary()}
 
     def export(self) -> None:
         config.OUTPUTS.mkdir(exist_ok=True)
         pd.DataFrame([{"company": f.company, "sector": f.sector, "p_beat_index_20d": f.p_beat_index,
                        "band_low": f.band_low, "band_high": f.band_high, "abstained": f.abstained,
-                       "p_quant": f.p_quant, "judge_stance": f.judge_stance, "n_verified_claims": len(f.claims)}
+                       "p_quant": f.p_quant, "judge_stance": f.judge_stance, "n_verified_claims": len(f.claims),
+                       "n_dropped_claims": len(f.dropped_claims), "citation_pass_rate": f.citation_pass_rate}
                       for f in self.forecasts.values()]).to_csv(config.OUTPUTS / "forecasts.csv", index=False)
         rep = self.portfolio()
         pd.DataFrame([p.model_dump() for p in rep.positions]).to_csv(config.OUTPUTS / "portfolio.csv", index=False)
         (config.OUTPUTS / "portfolio_summary.json").write_text(
-            json.dumps({"cash": rep.cash, "gross": rep.gross, "stress": rep.stress, "notes": rep.notes,
-                        "generated": datetime.now().isoformat()}, indent=2))
-        if self.debates:
-            (config.OUTPUTS / "citations.json").write_text(json.dumps(self.citation_report(), indent=2, default=str), encoding="utf-8")
+            json.dumps({"cash": rep.cash, "gross": rep.gross, "drawdown": rep.drawdown, "stress": rep.stress,
+                        "stress_detail": rep.stress_detail, "notes": rep.notes, "paper_track": rep.track,
+                        "generated": datetime.now().isoformat()}, indent=2, default=str), encoding="utf-8")
+        (config.OUTPUTS / "citations.json").write_text(
+            json.dumps(self.citation_stats(), indent=2, default=str), encoding="utf-8")
+        if self.research is not None:
+            (config.OUTPUTS / "backtest.json").write_text(
+                json.dumps(self.research.summary(), indent=2, default=str), encoding="utf-8")
         (config.OUTPUTS / "quarantine.json").write_text(
             json.dumps({"stats": self.quarantine.stats(), "records": self.quarantine.to_json()},
                        indent=2, ensure_ascii=False), encoding="utf-8")
