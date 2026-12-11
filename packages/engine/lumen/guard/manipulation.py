@@ -17,7 +17,9 @@ Order of checks (verify-before-update):
 from __future__ import annotations
 
 import re
+from collections.abc import Set as AbstractSet
 from datetime import timedelta
+from functools import lru_cache
 
 from lumen.config import RUMOUR_BLOCK
 from lumen.guard import injection
@@ -87,17 +89,22 @@ STOP = set(
 
 
 # ------------------------------------------------------------------ helpers
-def shingles(text: str, n: int = 4) -> set[str]:
+@lru_cache(maxsize=2048)
+def shingles(text: str, n: int = 4) -> frozenset[str]:
     toks = tokenize(text)
-    return {" ".join(toks[i : i + n]) for i in range(max(len(toks) - n + 1, 1))}
+    return frozenset(" ".join(toks[i : i + n]) for i in range(max(len(toks) - n + 1, 1)))
 
 
-def _words(text: str) -> set[str]:
-    return {t for t in tokenize(text) if t not in STOP}
+@lru_cache(maxsize=2048)
+def _words(text: str) -> frozenset[str]:
+    return frozenset(t for t in tokenize(text) if t not in STOP)
 
 
-def jaccard(a: set[str], b: set[str]) -> float:
-    return len(a & b) / len(a | b) if a and b else 0.0
+def jaccard(a: AbstractSet[str], b: AbstractSet[str]) -> float:
+    if not a or not b:
+        return 0.0
+    inter = len(a & b)
+    return inter / (len(a) + len(b) - inter)
 
 
 # Display names of known companies (e.g. "Reliance Industries" -> "RELIANCE"), set by the desk at load.
@@ -132,8 +139,11 @@ def coordination(item: FeedItem, recent: list[FeedItem], sim: float = 0.6, windo
     for other in recent:
         if other.item_id == item.item_id or (item.author and other.author == item.author):
             continue
+        os, ow = shingles(other.text), _words(other.text)
         # phrase overlap catches copy-paste; word-set overlap catches copies edited by a few words
-        if jaccard(s, shingles(other.text)) >= sim or (len(w) >= 6 and jaccard(w, _words(other.text)) >= sim):
+        s_match = min(len(s), len(os)) >= sim * max(len(s), len(os)) and jaccard(s, os) >= sim
+        w_match = len(w) >= 6 and min(len(w), len(ow)) >= sim * max(len(w), len(ow)) and jaccard(w, ow) >= sim
+        if s_match or w_match:
             dups += 1
             if item.ts and other.ts and abs(item.ts - other.ts) <= timedelta(minutes=window_min):
                 burst += 1
