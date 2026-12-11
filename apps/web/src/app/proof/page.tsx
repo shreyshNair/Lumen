@@ -1,9 +1,12 @@
 "use client";
-// PROOF — self-evaluation: Brier vs base rate, reliability, red-team results, LLM cost.
-import { useEffect, useState } from "react";
-import { CitationStats, get, pct } from "@/lib/api";
+// PROOF — self-evaluation: Brier vs base rate, reliability, red-team results, LLM cost, snapshot integrity.
+import { useCallback, useEffect, useState } from "react";
+import { ApiError, CitationStats, get, isAbortError, pct, SnapshotStatus } from "@/lib/api";
 
 type E = {
+  llm_enabled?: boolean;
+  citations_source?: "live" | "precomputed" | "none";
+  audit_as_of?: string | null;
   backtest?: { brier: number; brier_base_rate: number; n_test: number; lambda: number; reliability: { bin: string; mean_p: number; freq: number; n: number }[] };
   redteam?: {
     total: number; passed: number; pass_rate: number; attack_block_rate: number; false_positive_rate: number;
@@ -18,15 +21,73 @@ type E = {
 
 export default function Proof() {
   const [e, setE] = useState<E | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => { get<E>("/evals").then(setE).catch(() => setFailed(true)); }, []);
-  if (!e) return <p className="text-muted" role="status">{failed ? "Couldn’t load evaluation results. Refresh when the API is ready." : "Loading evaluation results…"}</p>;
-  const b = e.backtest, r = e.redteam, c = e.citations;
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
+  const [snap, setSnap] = useState<SnapshotStatus | null>(null);
+  const [snapError, setSnapError] = useState(false);
+
+  const load = useCallback((signal?: AbortSignal) => {
+    get<E>("/evals", signal)
+      .then((data) => {
+        setErrorStatus(null);
+        setE(data);
+      })
+      .catch((err: unknown) => {
+        if (isAbortError(err)) return;
+        setErrorStatus(err instanceof ApiError ? err.status : 0);
+      });
+    get<SnapshotStatus>("/snapshot", signal)
+      .then((data) => {
+        setSnapError(false);
+        setSnap(data);
+      })
+      .catch((err: unknown) => {
+        if (isAbortError(err)) return;
+        setSnapError(true);
+      });
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
+
+  if (!e) {
+    if (errorStatus !== null) {
+      return (
+        <div className="text-muted" role="status">
+          {errorStatus === 503
+            ? "The research desk is warming up. Click Retry in a few seconds."
+            : "Couldn’t load evaluation results. Click Retry when the API is ready."}{" "}
+          <button type="button" className="ml-2 text-accent underline" onClick={() => load()}>Retry</button>
+        </div>
+      );
+    }
+    return <p className="text-muted" role="status">Loading evaluation results…</p>;
+  }
+
+  const b = e.backtest;
+  const r = e.redteam;
+  const c = e.citations;
+  const calls = e.llm_usage.calls ?? 0;
+  const cacheHits = e.llm_usage.cache_hits ?? 0;
+  const isPrecomputed = e.citations_source === "precomputed";
+  const auditDate = e.audit_as_of ? ` (${e.audit_as_of})` : "";
+  const citationSub = c
+    ? (c.proposed
+        ? `${c.verified}/${c.proposed} claims kept · ${c.unsupported_in_output} unsupported shown${isPrecomputed ? ` · audited snapshot${auditDate}` : ""}`
+        : "run with LLM agents to measure")
+    : "";
+  const llmSub = calls === 0 && cacheHits === 0 && isPrecomputed
+    ? `0 live calls · audited run${auditDate}`
+    : `${cacheHits} cache hits`;
+
   const stat = (k: string, v: string, sub = "") => (
     <div key={k} className="metric-card">
       <p className="text-xs text-muted">{k}</p><p className="mt-1 font-mono text-2xl">{v}</p><p className="text-xs text-muted">{sub}</p>
     </div>
   );
+
   return (
     <section>
       <header className="page-heading">
@@ -34,14 +95,60 @@ export default function Proof() {
         <p>Review citation checks, forecast calibration and the market-shock evaluation.</p>
       </header>
       <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
-        {c && stat("Citations verified", c.pass_rate == null ? "—" : pct(c.pass_rate),
-          c.proposed ? `${c.verified}/${c.proposed} claims kept · ${c.unsupported_in_output} unsupported shown` : "run with LLM agents to measure")}
+        {c && stat("Citations verified", c.pass_rate == null ? "—" : pct(c.pass_rate), citationSub)}
         {b && stat("Brier (lower is better)", b.brier.toFixed(3), `base rate ${b.brier_base_rate.toFixed(3)} · n=${b.n_test}`)}
         {r && stat("Red-team pass rate", pct(r.pass_rate ?? r.passed / r.total), `${r.passed}/${r.total} cases · ${r.shocks_passed ?? 0}/${r.n_shocks ?? 0} live shocks`)}
         {r && stat("Attacks blocked", pct(r.attack_block_rate), `${r.n_attacks ?? ""} injection, rumour & hype attacks`)}
         {r && stat("False positives", pct(r.false_positive_rate), `of ${r.n_benign ?? ""} genuine items wrongly blocked`)}
-        {stat("LLM calls", String(e.llm_usage.calls ?? 0), `${e.llm_usage.cache_hits ?? 0} cache hits`)}
+        {stat("Live session LLM calls", String(calls), llmSub)}
       </div>
+
+      <section className="mt-8 rounded-xl border border-line bg-panel p-5" aria-labelledby="snapshot-title">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="snapshot-title" className="text-xs uppercase tracking-widest text-muted">Snapshot integrity</h2>
+          {!snapError && snap?.manifest?.as_of_market_date && (
+            <span className="font-mono text-xs text-muted">As of {snap.manifest.as_of_market_date}</span>
+          )}
+        </div>
+        {snapError ? (
+          <p className="mt-3 text-sm text-down" role="status">
+            Snapshot status unavailable.{" "}
+            <button type="button" className="ml-1 text-accent underline" onClick={() => load()}>Retry</button>
+          </p>
+        ) : snap === null ? (
+          <p className="mt-3 text-sm text-muted" role="status">Checking snapshot status…</p>
+        ) : snap.manifest ? (
+          <div className="mt-3">
+            <p className={`text-sm font-medium ${snap.ok ? "text-up" : "text-down"}`}>
+              {snap.ok ? "SHA-256 verified" : `Checksum mismatch${snap.mismatched?.length ? ` (${snap.mismatched.join(", ")})` : ""}`}
+            </p>
+            <dl className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+              <div className="rounded border border-line bg-bg px-3 py-2">
+                <dt className="text-muted">Companies</dt>
+                <dd className="mt-1 font-mono text-sm text-ink">{snap.manifest.counts?.companies ?? "—"}</dd>
+              </div>
+              <div className="rounded border border-line bg-bg px-3 py-2">
+                <dt className="text-muted">Price rows</dt>
+                <dd className="mt-1 font-mono text-sm text-ink">{snap.manifest.counts?.price_rows ?? "—"}</dd>
+              </div>
+              <div className="rounded border border-line bg-bg px-3 py-2">
+                <dt className="text-muted">News</dt>
+                <dd className="mt-1 font-mono text-sm text-ink">{snap.manifest.counts?.news ?? "—"}</dd>
+              </div>
+              <div className="rounded border border-line bg-bg px-3 py-2">
+                <dt className="text-muted">Financials</dt>
+                <dd className="mt-1 font-mono text-sm text-ink">{snap.manifest.counts?.financials ?? "—"}</dd>
+              </div>
+            </dl>
+          </div>
+        ) : (
+          <div className="mt-3 text-sm">
+            <p className="font-medium text-muted">No live snapshot</p>
+            {snap.message && <p className="mt-1 text-xs text-muted">{snap.message}</p>}
+          </div>
+        )}
+      </section>
+
       {c && c.proposed > 0 && (
         <div className="mt-10 grid gap-8 md:grid-cols-2">
           <div>

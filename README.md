@@ -107,7 +107,7 @@ pip install -e "packages/engine[dev]" -r apps/api/requirements.txt
 npm install
 
 python scripts/fetch_live.py               # live NSE snapshot -> data/raw/ (~40 s)
-pytest packages/engine apps/api/tests     # 71 offline tests (engine + API)
+pytest packages/engine apps/api/tests     # 74 offline tests (engine + API)
 python evals/redteam/run_redteam.py        # manipulation suite
 python evals/backtest/run_backtest.py      # walk-forward Brier, λ, rate sensitivity, paper track
 python scripts/run_desk.py                 # forecasts + portfolio -> outputs/
@@ -126,7 +126,7 @@ Groq's free tier (WIPRO, the last one, on `gpt-oss-20b` after the 120b daily lim
 
 | Metric | Value |
 |---|---|
-| Unit tests (engine + API, offline, run in CI on every push) | **71 / 71 pass** |
+| Unit tests (engine + API, offline, run in CI on every push) | **74 / 74 pass** |
 | Red-team suite | **48 / 48 cases pass** (41 guard cases + 7 end-to-end shocks) |
 | Attacks blocked (injection, fake events, coordinated hype) | **100%** (28 / 28) |
 | False positives (benign news + real RBI decisions wrongly blocked) | **0%** (0 / 13) |
@@ -194,7 +194,7 @@ claim to a source, not in a claimed edge. Backtest details: [`outputs/backtest.j
   with highlighted spans, before/after diff) and Proof (Brier, reliability, citation and red-team results).
 - English and Hindi explainer cards with a disclaimer on every card.
 
-Tests: 71 deterministic tests (`pytest packages/engine apps/api/tests`), no network or LLM needed.
+Tests: 74 deterministic tests (`pytest packages/engine apps/api/tests`), no network or LLM needed.
 
 ## Assumptions
 

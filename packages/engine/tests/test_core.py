@@ -1,16 +1,20 @@
 """Deterministic tests — run with `pytest packages/engine` (no network, no LLM)."""
 
+import json
 from datetime import datetime, timedelta
 
 import numpy as np
 import pandas as pd
 
+from lumen import config
 from lumen.citations.verifier import verify_claim
 from lumen.forecast import features as F
 from lumen.forecast.calibrate import Calibrator, walk_forward
 from lumen.guard import injection
+from lumen.guard import manipulation as manip
 from lumen.guard.manipulation import assess
 from lumen.ingest.chunker import chunk_document
+from lumen.pipeline import Desk
 from lumen.portfolio.construct import build
 from lumen.retrieval.bm25 import EvidenceStore
 from lumen.schemas import Claim, Document, FeedItem, Forecast, SourceType, Trust
@@ -148,3 +152,56 @@ def test_portfolio_caps():
     assert all(p.weight <= 0.1 + 1e-9 for p in rep.positions)
     assert sum(p.weight for p in rep.positions if p.sector == "Bank") <= 0.3 + 1e-9
     assert rep.cash >= 0.1 - 1e-9
+
+
+def test_desk_load_fallback_and_custom_prices(tmp_path, monkeypatch):
+    tmp_root = tmp_path / "repo"
+    snap = tmp_root / "data" / "raw"
+    snap.mkdir(parents=True)
+    synthetic_prices(n_days=100, n_co=3, seed=1).to_csv(snap / "prices.csv", index=False)
+    pd.DataFrame(
+        [
+            {"company": "T00", "name": "Test Zero", "sector": "IT"},
+            {"company": "T01", "name": "Test One", "sector": "Banking"},
+            {"company": "T02", "name": "Test Two", "sector": "Auto"},
+        ]
+    ).to_csv(snap / "companies.csv", index=False)
+    (snap / "manifest.json").write_text(json.dumps({"as_of_market_date": "2024-05-20"}), encoding="utf-8")
+
+    empty_raw = tmp_path / "empty_raw"
+    empty_raw.mkdir()
+
+    monkeypatch.setattr(manip, "COMPANY_NAMES", dict(manip.COMPANY_NAMES))
+    monkeypatch.setattr(config, "ROOT", tmp_root)
+    monkeypatch.setattr(config, "DATA_RAW", empty_raw)
+    monkeypatch.setattr(config, "LIVE_FETCH", False)
+
+    d = Desk.load(use_llm=False)
+    assert d.companies() == ["T00", "T01", "T02"]
+    assert d.sectors == {"T00": "IT", "T01": "Banking", "T02": "Auto"}
+    assert list(empty_raw.iterdir()) == []
+
+    # Even with LIVE_FETCH=True, bundled fallback is preferred without mutating empty_raw or fetching.
+    monkeypatch.setattr(config, "LIVE_FETCH", True)
+    monkeypatch.setattr(
+        "lumen.pipeline.fetch_snapshot",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("fetch_snapshot must not run when fallback exists")),
+    )
+    d_fallback = Desk.load(use_llm=False)
+    assert d_fallback.companies() == ["T00", "T01", "T02"]
+    assert list(empty_raw.iterdir()) == []
+
+    # Custom prices.csv without manifest.json must load directly and never be overwritten by fallback or fetch.
+    custom_raw = tmp_path / "custom_raw"
+    custom_raw.mkdir()
+    custom_prices = synthetic_prices(n_days=100, n_co=2, seed=2)
+    custom_prices["company"] = custom_prices["company"].replace({"T00": "C00", "T01": "C01"})
+    custom_csv = custom_raw / "prices.csv"
+    custom_prices.to_csv(custom_csv, index=False)
+    original_csv = custom_csv.read_text(encoding="utf-8")
+
+    monkeypatch.setattr(config, "DATA_RAW", custom_raw)
+    d_custom = Desk.load(use_llm=False)
+    assert d_custom.companies() == ["C00", "C01"]
+    assert custom_csv.read_text(encoding="utf-8") == original_csv
+    assert not (custom_raw / "manifest.json").exists()

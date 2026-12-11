@@ -136,6 +136,19 @@ button:not(:disabled) { cursor: pointer; }
 .stress-list div + div { border-top: 1px solid var(--line); }
 .stress-list dd { font: .9rem var(--font-mono); }
 .shield-diff :is(th, td) { padding: .55rem .5rem .55rem 0; }
+.track-panel { margin-top: 2rem; padding: clamp(1.15rem, 3vw, 1.75rem); border: 1px solid var(--line); border-radius: 1rem; background: var(--panel); }
+.track-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .85rem; margin-top: 1.15rem; }
+.track-kpis > div { padding: .85rem 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--bg); }
+.track-kpis dt { color: var(--muted); font-size: .78rem; }
+.track-kpis dd { margin-top: .25rem; color: var(--accent); font: clamp(1.35rem, 2.2vw, 1.85rem)/1.1 var(--font-mono); }
+.track-chart { margin-top: 1.25rem; padding: .75rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--bg); }
+.track-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; margin-top: .75rem; color: var(--muted); font-size: .8rem; }
+.track-legend-item { display: inline-flex; align-items: center; gap: .45rem; }
+.track-swatch { display: inline-block; width: 1.4rem; height: 0; border-top: 2.5px solid var(--accent); }
+.track-swatch-index { border-top-color: var(--muted); border-top-style: dashed; border-top-width: 2px; }
+@media (max-width: 720px) {
+  .track-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 650px) {
   .portfolio-overview, .portfolio-details { grid-template-columns: 1fr; }
   .portfolio-overview dl { display: flex; gap: 2rem; border-left: 0; border-top: 1px solid var(--line); padding: .75rem 0 0; }

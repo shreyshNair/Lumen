@@ -1,7 +1,10 @@
 .venv
 node_modules
 apps/web
-data
+data/processed
+data/fixtures
+data/README.md
+data/.raw.tmp-*
 .git
 .pytest_cache
 __pycache__

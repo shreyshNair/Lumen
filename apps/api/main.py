@@ -27,11 +27,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from apps.api.state import State
-from lumen.config import DATA_RAW, OUTPUTS
+from lumen import config
 from lumen.explain.cards import card_en, card_hi
 from lumen.llm.client import STATS
 from lumen.pipeline import Desk
-from lumen.schemas import DISCLAIMER, FeedItem, SourceType
+from lumen.schemas import DISCLAIMER, FeedItem, SourceType, Trust
 
 logging.basicConfig(
     level=os.getenv("LUMEN_LOG_LEVEL", "INFO"),
@@ -63,7 +63,7 @@ def _build_desk(fetch: bool = False) -> Desk:
     if fetch:
         from lumen.ingest.live import fetch_snapshot
 
-        fetch_snapshot(DATA_RAW)
+        fetch_snapshot(config.DATA_RAW)
     d = Desk.load(use_llm=os.getenv("LUMEN_USE_LLM", "1") == "1")
     d.run_all()
     items = state().feed_items()
@@ -197,18 +197,39 @@ def companies():
     ]
 
 
+def _company_evidence_ids(d: Desk, company: str, limit: int = 8) -> list[str]:
+    """Return up to `limit` high/medium-trust chunk IDs for `company`, prioritizing live feed and high trust."""
+    eligible = sorted(
+        (c for c in d.store.chunks if c.company == company and c.trust != Trust.LOW),
+        key=lambda c: (
+            not c.doc_id.startswith("live-"),
+            0 if c.trust == Trust.HIGH else 1,
+            -(c.date.timestamp() if c.date else 0.0),
+            c.chunk_id,
+        ),
+    )
+    return list(dict.fromkeys(c.chunk_id for c in eligible))[:limit]
+
+
 @app.get("/forecasts/{company}")
 def forecast(company: str):
     d = desk()
     f = d.forecasts.get(company)
     if not f:
         raise HTTPException(404, "unknown company")
+    evidence_ids = _company_evidence_ids(d, company)
+    wanted_ids = [c.chunk_id for c in f.claims + f.dropped_claims] + evidence_ids
     passages = {
-        c.chunk_id: d.store.by_id[c.chunk_id].model_dump(mode="json")
-        for c in f.claims + f.dropped_claims
-        if c.chunk_id in d.store.by_id
+        cid: d.store.by_id[cid].model_dump(mode="json") for cid in dict.fromkeys(wanted_ids) if cid in d.store.by_id
     }
-    return {"forecast": f.model_dump(mode="json"), "card_en": card_en(f), "card_hi": card_hi(f), "passages": passages}
+    return {
+        "forecast": f.model_dump(mode="json"),
+        "card_en": card_en(f),
+        "card_hi": card_hi(f),
+        "passages": passages,
+        "evidence_ids": evidence_ids,
+        "llm_enabled": d.use_llm,
+    }
 
 
 @app.get("/portfolio")
@@ -262,7 +283,6 @@ def quarantine():
 @app.get("/snapshot")
 def snapshot():
     """Where today's data came from: sources, fetch time, file fingerprints, and whether they still match."""
-    from lumen import config
     from lumen.ingest.live import has_snapshot, verify_snapshot
 
     if not has_snapshot(config.DATA_RAW):
@@ -273,12 +293,30 @@ def snapshot():
 @app.get("/evals")
 def evals():
     d = desk()
-    out = {"llm_usage": STATS, "quarantine": d.quarantine.stats(), "citations": d.citation_stats()}
+    citations = d.citation_stats()
+    citations_p = config.OUTPUTS / "citations.json"
+    audit_as_of: str | None = None
+    if citations.get("pass_rate") is not None:
+        citations_source = "live"
+    elif citations_p.exists():  # LLM-off server: show the precomputed run
+        citations = json.loads(citations_p.read_text(encoding="utf-8"))
+        citations_source = "precomputed"
+        manifest_p = config.OUTPUTS / "snapshot_manifest.json"
+        if manifest_p.exists():
+            audit_as_of = json.loads(manifest_p.read_text(encoding="utf-8")).get("as_of_market_date")
+    else:
+        citations_source = "none"
+
+    out = {
+        "llm_enabled": d.use_llm,
+        "llm_usage": STATS,
+        "quarantine": d.quarantine.stats(),
+        "citations": citations,
+        "citations_source": citations_source,
+        "audit_as_of": audit_as_of,
+    }
     for name in ("backtest.json", "redteam.json"):
-        p = OUTPUTS / name
+        p = config.OUTPUTS / name
         if p.exists():
             out[name.removesuffix(".json")] = json.loads(p.read_text(encoding="utf-8"))
-    p = OUTPUTS / "citations.json"
-    if out["citations"].get("pass_rate") is None and p.exists():  # LLM-off server: show the precomputed run
-        out["citations"] = json.loads(p.read_text(encoding="utf-8"))
     return out

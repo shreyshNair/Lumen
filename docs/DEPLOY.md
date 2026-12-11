@@ -80,6 +80,14 @@ Put it behind HTTPS (the host's load balancer, Caddy or nginx).
    `https://lumen-api.onrender.com` (no trailing slash). It is baked in at build time, so redeploy after changing it.
 4. Deploy, then put the Vercel URL into the API's `LUMEN_CORS` and redeploy the API.
 
+### Optional: API on Vercel Serverless (CLI deploy)
+
+`vercel.json` and `vercel_api.py` also support deploying the FastAPI + `lumen` engine as a Vercel Serverless project from the CLI (`vercel deploy --prod`). Keep these production env settings on `lumen-api`:
+
+- `LUMEN_DATA_DIR=data/raw` — reads the pre-fetched snapshot bundled via `.vercelignore` (because `data/raw/*` stays gitignored in Git, always run `python scripts/fetch_live.py` locally before CLI deploys instead of relying on Git-triggered auto-deploys).
+- `LUMEN_STATE_DB=/tmp/state.sqlite` and `LUMEN_CACHE_DB=/tmp/llm_cache.sqlite` — Vercel's `/var/task` bundle is read-only outside `/tmp`.
+- `LUMEN_PRELOAD=0` and `LUMEN_USE_LLM=0` — cold containers build synchronously on first request without spawning background threads or spending free-tier LLM quota (note `/tmp` state and `_desk` are per-container, so keep `LUMEN_ADMIN_KEY` unset on serverless).
+
 ## 3. Daily data refresh
 
 [`.github/workflows/refresh.yml`](../.github/workflows/refresh.yml) runs on weekdays at 17:00 IST (after the

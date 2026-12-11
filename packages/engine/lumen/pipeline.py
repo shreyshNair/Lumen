@@ -13,6 +13,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
 
@@ -72,19 +73,27 @@ class Desk:
     # ------------------------------------------------------------------ load
     @classmethod
     def load(cls, use_llm: bool = True) -> Desk:
-        if config.LIVE_FETCH and not has_snapshot(config.DATA_RAW):
+        data_dir = Path(config.DATA_RAW)
+        prices: pd.DataFrame | None = None
+        if not has_snapshot(data_dir):
             try:
-                load_prices()
-            except FileNotFoundError:  # no data at all: take a live snapshot (yfinance + RBI)
-                log.warning("No market data in %s - fetching a live NSE snapshot", config.DATA_RAW)
-                fetch_snapshot(config.DATA_RAW)
-        prices = load_prices()
-        docs = load_documents()
-        sectors = load_sectors()
+                prices = load_prices(data_dir)
+            except FileNotFoundError:  # no data in DATA_RAW: fall back to bundled snapshot, else fetch live
+                fallback = Path(config.ROOT) / "data" / "raw"
+                if data_dir.resolve() != fallback.resolve() and has_snapshot(fallback):
+                    log.info("No market data in %s - using bundled snapshot in %s", data_dir, fallback)
+                    data_dir = fallback
+                elif config.LIVE_FETCH:
+                    log.warning("No market data in %s - fetching a live NSE snapshot", data_dir)
+                    fetch_snapshot(data_dir)
+        if prices is None:
+            prices = load_prices(data_dir)
+        docs = load_documents(data_dir)
+        sectors = load_sectors(data_dir)
         manip.COMPANY_NAMES.clear()
-        manip.COMPANY_NAMES.update({n: c for c, n in load_company_names().items()})
+        manip.COMPANY_NAMES.update({n: c for c, n in load_company_names(data_dir).items()})
         store = EvidenceStore(c for d in docs for c in chunk_document(d))
-        research = run_research(prices, docs, sectors, earnings=load_earnings())
+        research = run_research(prices, docs, sectors, earnings=load_earnings(data_dir))
         feed = [
             FeedItem(
                 item_id=d.doc_id,
@@ -355,9 +364,13 @@ class Desk:
             targets = [item.company]
             if self.use_llm:
                 self.run_company(item.company)
+                msg = f"Accepted and verified. Re-ran Company {item.company}."
             else:
                 self.recombine(targets)
-            msg = f"Accepted and verified. Re-ran Company {item.company}."
+                msg = (
+                    f"Accepted and indexed for Company {item.company}. "
+                    "Probability unchanged (live LLM debate is disabled on this server)."
+                )
         else:
             targets = []
             msg = "Accepted as market context. No company-specific change, so no forecast was re-run."
@@ -386,7 +399,7 @@ class Desk:
             if c in before and abs(self.forecasts[c].p_beat_index - before[c]) > 1e-9
         ]
         diffs.sort(key=lambda d: -abs(d.after - d.before))
-        if targets and not diffs:
+        if targets and not diffs and (self.use_llm or item.source_type == SourceType.MACRO):
             msg += " Forecasts did not move."
         return FeedResult(verdict=v, rerun_companies=targets, diffs=diffs, message=msg)
 
